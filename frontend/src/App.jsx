@@ -92,9 +92,6 @@ function CrystalShell() {
 
   return (
     <div className="relative min-h-screen theme-canvas hero-light-shaft flex flex-col justify-between overflow-x-hidden">
-      {/* Subtle studio film grain */}
-      <div className="film-grain-overlay" aria-hidden="true" />
-
       {/* Shrinking Frosted-Glass Sticky Header */}
       <header
         className={`sticky-header-bar w-full ${isScrolled ? 'is-compact py-2.5' : 'py-4'}`}

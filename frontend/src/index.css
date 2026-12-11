@@ -6,53 +6,54 @@
   --spring-bounce: cubic-bezier(0.34, 1.56, 0.64, 1);
   --ease-out-fluid: cubic-bezier(0.23, 1, 0.32, 1);
 
-  /* Default Charcoal + Sand + Electric Blue (2 + 1 tension triad) */
-  --bg-canvas: #141414;
-  --bg-surface: #1C1C1C;
-  --bg-surface-elevated: #232220;
-  --bg-surface-muted: #252421;
-  --bg-input: #161615;
-  --bg-hero: #1C1C1C;
-  --text-on-hero: #F3EDE2;
-  --text-on-hero-muted: #A89E8E;
-  --canvas-text: #F3EDE2;
-  --canvas-text-muted: #A89E8E;
-  --text-primary: #F3EDE2;
-  --text-secondary: #D9CBB3;
-  --text-muted: #948B7D;
-  --accent: #2F6BFF;
-  --accent-hover: #2558DB;
-  --accent-soft: rgba(217, 203, 179, 0.10);
-  --accent-text: #D9CBB3;
+  /* Default Crystal Obsidian tokens */
+  --bg-canvas: #0B0D12;
+  --bg-surface: #13161F;
+  --bg-surface-elevated: #191E2A;
+  --bg-surface-muted: #1E2433;
+  --bg-input: #0E1118;
+  --bg-hero: #13161F;
+  --text-on-hero: #F3F5F9;
+  --text-on-hero-muted: #9DA6B8;
+  --canvas-text: #F3F5F9;
+  --canvas-text-muted: #9DA6B8;
+  --text-primary: #F3F5F9;
+  --text-secondary: #CBD2E0;
+  --text-muted: #94A0B5;
+  --accent: #2563EB;
+  --accent-hover: #1D4ED8;
+  --accent-soft: rgba(37, 99, 235, 0.16);
+  --accent-text: #93C5FD;
   --text-on-accent: #FFFFFF;
-  --accent-secondary: #D9CBB3;
-  --accent-secondary-soft: rgba(217, 203, 179, 0.11);
-  --accent-secondary-text: #E7DCC8;
-  --accent-vault: #D9CBB3;
-  --accent-vault-soft: rgba(217, 203, 179, 0.11);
-  --accent-vault-text: #E7DCC8;
-  --error-bg: rgba(239, 68, 68, 0.12);
-  --error-border: rgba(248, 113, 113, 0.35);
+  --accent-secondary: #10B981;
+  --accent-secondary-soft: rgba(16, 185, 129, 0.15);
+  --accent-secondary-text: #34D399;
+  --accent-vault: #A855F7;
+  --accent-vault-soft: rgba(168, 85, 247, 0.16);
+  --accent-vault-text: #D8B4FE;
+  --error-bg: rgba(239, 68, 68, 0.14);
+  --error-border: rgba(248, 113, 113, 0.42);
   --error-text: #FCA5A5;
-  --border-color: rgba(217, 203, 179, 0.14);
-  --border-strong: rgba(217, 203, 179, 0.28);
+  --focus-ring: #60A5FA;
+  --border-color: rgba(203, 210, 224, 0.12);
+  --border-strong: rgba(203, 210, 224, 0.26);
   --border-width: 1px;
   --radius-card: 14px;
   --radius-button: 10px;
   --radius-pill: 9999px;
-  --shadow-card: 0 1px 0 rgba(217, 203, 179, 0.04);
-  --shadow-elevated: 0 18px 40px -18px rgba(0, 0, 0, 0.65);
-  --shadow-button: 0 8px 22px -8px rgba(47, 107, 255, 0.55);
-  --dock-bg: rgba(24, 24, 23, 0.88);
-  --dock-pill-bg: rgba(217, 203, 179, 0.12);
-  --dock-border: rgba(217, 203, 179, 0.16);
-  --dock-shadow: 0 16px 36px -12px rgba(0, 0, 0, 0.65);
-  --dock-icon-inactive: #8B8275;
+  --shadow-card: 0 1px 0 rgba(255, 255, 255, 0.03);
+  --shadow-elevated: 0 18px 40px -18px rgba(0, 0, 0, 0.72);
+  --shadow-button: 0 8px 20px -8px rgba(37, 99, 235, 0.55);
+  --dock-bg: rgba(19, 22, 31, 0.90);
+  --dock-pill-bg: rgba(203, 210, 224, 0.10);
+  --dock-border: rgba(203, 210, 224, 0.15);
+  --dock-shadow: 0 16px 36px -12px rgba(0, 0, 0, 0.70);
+  --dock-icon-inactive: #8C96AA;
   --font-display: 'Barlow Condensed', 'Plus Jakarta Sans', sans-serif;
   --font-editorial: 'Cormorant Garamond', Georgia, serif;
   --font-body: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  --spotlight-color: rgba(217, 203, 179, 0.11);
-  --spotlight-border: rgba(217, 203, 179, 0.34);
+  --spotlight-color: rgba(96, 165, 250, 0.10);
+  --spotlight-border: rgba(147, 197, 253, 0.34);
 }
 
 html {
@@ -67,6 +68,22 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+/* Visible keyboard focus rings across dark, light, and frosted-glass surfaces */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+select:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--focus-ring, var(--accent));
+  outline-offset: 2px;
+}
+
+.surface-input:focus-within {
+  border-color: var(--focus-ring, var(--accent));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--focus-ring, var(--accent)) 28%, transparent);
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -132,6 +149,7 @@ body {
     background-color: var(--bg-input);
     color: var(--text-primary);
     border: var(--border-width) solid var(--border-color);
+    transition: border-color 0.18s ease, box-shadow 0.18s ease;
   }
 
   .surface-dock,
@@ -148,7 +166,7 @@ body {
     color: var(--text-on-accent);
     border-radius: var(--radius-button);
     box-shadow: var(--shadow-button);
-    border: 1px solid rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.14);
     transition: background-color 0.18s ease, transform 0.18s var(--ease-out-fluid), box-shadow 0.18s ease;
   }
 
@@ -180,26 +198,13 @@ body {
   }
 }
 
-/* Studio material depth: subtle film grain & volumetric directional hero light */
-.film-grain-overlay {
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 60;
-  opacity: 0.032;
-  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  mix-blend-mode: overlay;
-}
-
+/* Restrained directional top glow */
 .hero-light-shaft {
-  background:
-    radial-gradient(ellipse 68% 45% at 50% -10%, rgba(217, 203, 179, 0.10) 0%, transparent 65%),
-    radial-gradient(ellipse 40% 35% at 85% 0%, rgba(47, 107, 255, 0.09) 0%, transparent 60%);
+  background: radial-gradient(ellipse 64% 40% at 50% -12%, rgba(37, 99, 235, 0.13) 0%, transparent 65%);
 }
 
 [data-dark="false"] .hero-light-shaft {
-  background:
-    radial-gradient(ellipse 68% 45% at 50% -10%, rgba(15, 23, 42, 0.04) 0%, transparent 65%);
+  background: radial-gradient(ellipse 64% 40% at 50% -12%, rgba(15, 23, 42, 0.04) 0%, transparent 65%);
 }
 
 /* Shrinking frosted-glass sticky header */
@@ -211,13 +216,13 @@ body {
 }
 
 .sticky-header-bar.is-compact {
-  background-color: color-mix(in srgb, var(--bg-canvas) 82%, transparent);
+  background-color: color-mix(in srgb, var(--bg-canvas) 84%, transparent);
   backdrop-filter: blur(18px);
   -webkit-backdrop-filter: blur(18px);
   border-bottom: 1px solid var(--border-color);
 }
 
-/* Cursor-spotlight cards on desktop fine pointers */
+/* Single signature desktop card interaction: subtle cursor-spotlight border glow */
 .spotlight-card {
   position: relative;
   overflow: hidden;
@@ -232,8 +237,8 @@ body {
     opacity: 0;
     transition: opacity 0.25s ease;
     background: radial-gradient(
-      340px circle at var(--mouse-x, -200px) var(--mouse-y, -200px),
-      var(--spotlight-color, rgba(217, 203, 179, 0.10)),
+      320px circle at var(--mouse-x, -200px) var(--mouse-y, -200px),
+      var(--spotlight-color, rgba(96, 165, 250, 0.10)),
       transparent 65%
     );
   }
@@ -245,35 +250,13 @@ body {
   .spotlight-card:hover {
     border-color: var(--spotlight-border, var(--border-strong));
   }
-
-  .tilt-card {
-    transform-style: preserve-3d;
-    transition: transform 0.22s var(--ease-out-fluid), border-color 0.22s ease;
-  }
-
-  .tilt-glare {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    opacity: 0;
-    transition: opacity 0.25s ease;
-    background: radial-gradient(
-      260px circle at var(--glare-x, 50%) var(--glare-y, 50%),
-      rgba(255, 255, 255, 0.14),
-      transparent 65%
-    );
-  }
-
-  .tilt-card:hover .tilt-glare {
-    opacity: 1;
-  }
 }
 
 /* One-shot scroll reveal */
 .reveal-section {
   opacity: 0;
-  transform: translateY(12px);
-  transition: opacity 0.42s var(--ease-out-fluid), transform 0.42s var(--ease-out-fluid);
+  transform: translateY(10px);
+  transition: opacity 0.36s var(--ease-out-fluid), transform 0.36s var(--ease-out-fluid);
 }
 
 .reveal-section.reveal-visible {
@@ -281,7 +264,7 @@ body {
   transform: translateY(0);
 }
 
-/* Theme-specific ambient canvas textures */
+/* Optional theme textures */
 [data-theme="soul-velvet"] .theme-canvas {
   background-image:
     linear-gradient(to right, rgba(35, 37, 42, 0.07) 1px, transparent 1px),
@@ -362,7 +345,6 @@ body {
   transform: scale(0.97);
 }
 
-/* Reduced motion: show finished layout immediately */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -378,10 +360,6 @@ body {
 
   .reveal-section {
     opacity: 1 !important;
-    transform: none !important;
-  }
-
-  .tilt-card {
     transform: none !important;
   }
 }

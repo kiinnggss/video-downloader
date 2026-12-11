@@ -18,8 +18,6 @@ import { FormatPickerModal } from './FormatPickerModal';
 import { MediaPlayerModal } from './MediaPlayerModal';
 import {
   useSpotlight,
-  useMagneticButton,
-  useTiltGlare,
   useRevealOnScroll,
 } from '../hooks/useStudioMotion';
 
@@ -68,9 +66,6 @@ export function InspectorView({
   const urlInputRef = useRef(null);
 
   const spotlight = useSpotlight();
-  const magneticInspect = useMagneticButton(4);
-  const magneticDownload = useMagneticButton(4);
-  const tiltMedia = useTiltGlare(3.5);
   const recentReveal = useRevealOnScroll();
 
   const runInspect = useCallback(async (targetUrl) => {
@@ -177,16 +172,8 @@ export function InspectorView({
 
   return (
     <div className="relative flex flex-col gap-6 w-full max-w-2xl mx-auto px-4 sm:px-6 pt-4 pb-28">
-      {/* Editorial Hero Header + Oversized Architectural Watermark */}
+      {/* Editorial Hero Header */}
       <section className="relative pt-2 sm:pt-4 pb-1">
-        <div
-          aria-hidden="true"
-          className="pointer-events-none select-none absolute -top-5 -left-2 font-display font-extrabold uppercase tracking-tight leading-none text-[84px] sm:text-[124px] opacity-[0.045] overflow-hidden whitespace-nowrap"
-          style={{ color: 'var(--text-secondary)' }}
-        >
-          CRYSTAL
-        </div>
-
         <div className="relative flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
             <span
@@ -221,7 +208,7 @@ export function InspectorView({
               any stream
             </span>
           </h1>
-          <p className="text-sm max-w-lg" style={{ color: 'var(--canvas-text-muted)' }}>
+          <p className="text-sm max-w-[64ch] leading-relaxed" style={{ color: 'var(--canvas-text-muted)' }}>
             Paste a link from YouTube, TikTok, Instagram, HLS, or direct media URLs to inspect formats and save clean files.
           </p>
         </div>
@@ -287,8 +274,6 @@ export function InspectorView({
           <button
             type="submit"
             disabled={loading || !hasUrl}
-            onMouseMove={magneticInspect.onMouseMove}
-            onMouseLeave={magneticInspect.onMouseLeave}
             className="px-6 py-2.5 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 spring-press theme-btn-primary flex-shrink-0"
           >
             {loading ? (
@@ -384,20 +369,24 @@ export function InspectorView({
         </div>
       )}
 
-      {/* Inspected Media Result Card with 3D Tilt & Specular Glare */}
+      {/* Inspected Media Result Card */}
       {inspectData && !loading && (
-        <div className="surface-card-active overflow-hidden flex flex-col gap-4 p-4 sm:p-5 animate-fade-in">
+        <div
+          onMouseMove={spotlight.onMouseMove}
+          className="surface-card-active spotlight-card overflow-hidden flex flex-col gap-4 p-4 sm:p-5 animate-fade-in"
+        >
           <div
-            onMouseMove={tiltMedia.onMouseMove}
-            onMouseLeave={tiltMedia.onMouseLeave}
-            className="tilt-card relative w-full aspect-video rounded-xl overflow-hidden bg-black"
+            className="relative w-full aspect-video rounded-xl overflow-hidden bg-black"
             style={{ border: '1px solid var(--border-color)' }}
           >
             {inspectData.thumbnail ? (
               <img
                 src={inspectData.thumbnail}
                 alt={inspectData.title}
-                decoding="async"
+                width={640}
+                height={360}
+                fetchPriority="high"
+                decoding="sync"
                 className="w-full h-full object-cover"
               />
             ) : (
@@ -405,10 +394,9 @@ export function InspectorView({
                 <Film size={32} />
               </div>
             )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/15 pointer-events-none" />
-            <div className="tilt-glare" aria-hidden="true" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent pointer-events-none" />
 
-            <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/80 backdrop-blur-md text-white text-xs font-mono font-bold">
+            <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/85 text-white text-xs font-mono font-bold">
               {Math.floor((inspectData.duration || 0) / 60)}:
               {String((inspectData.duration || 0) % 60).padStart(2, '0')}
             </span>
@@ -439,8 +427,6 @@ export function InspectorView({
               type="button"
               onClick={handleQuickBestDownload}
               disabled={quickDownloading}
-              onMouseMove={magneticDownload.onMouseMove}
-              onMouseLeave={magneticDownload.onMouseLeave}
               className="py-3 px-4 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 spring-press theme-btn-primary"
             >
               {quickDownloading ? (

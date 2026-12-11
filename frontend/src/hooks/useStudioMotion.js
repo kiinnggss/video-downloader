@@ -20,54 +20,6 @@ export function useSpotlight() {
   return { onMouseMove };
 }
 
-export function useMagneticButton(strength = 4) {
-  const onMouseMove = useCallback(
-    (e) => {
-      if (!supportsFinePointerMotion() || e.currentTarget.disabled) return;
-      const rect = e.currentTarget.getBoundingClientRect();
-      const relX = (e.clientX - rect.left) / rect.width - 0.5;
-      const relY = (e.clientY - rect.top) / rect.height - 0.5;
-      e.currentTarget.style.transform = `translate3d(${(relX * strength * 2).toFixed(2)}px, ${(
-        relY *
-        strength *
-        2
-      ).toFixed(2)}px, 0)`;
-    },
-    [strength]
-  );
-
-  const onMouseLeave = useCallback((e) => {
-    e.currentTarget.style.transform = '';
-  }, []);
-
-  return { onMouseMove, onMouseLeave };
-}
-
-export function useTiltGlare(maxDeg = 3.5) {
-  const onMouseMove = useCallback(
-    (e) => {
-      if (!supportsFinePointerMotion()) return;
-      const rect = e.currentTarget.getBoundingClientRect();
-      const px = (e.clientX - rect.left) / rect.width;
-      const py = (e.clientY - rect.top) / rect.height;
-      const rotY = (px - 0.5) * maxDeg * 2;
-      const rotX = (0.5 - py) * maxDeg * 2;
-      e.currentTarget.style.transform = `perspective(900px) rotateX(${rotX.toFixed(
-        2
-      )}deg) rotateY(${rotY.toFixed(2)}deg)`;
-      e.currentTarget.style.setProperty('--glare-x', `${(px * 100).toFixed(1)}%`);
-      e.currentTarget.style.setProperty('--glare-y', `${(py * 100).toFixed(1)}%`);
-    },
-    [maxDeg]
-  );
-
-  const onMouseLeave = useCallback((e) => {
-    e.currentTarget.style.transform = '';
-  }, []);
-
-  return { onMouseMove, onMouseLeave };
-}
-
 export function useScrollProgress() {
   const [state, setState] = useState({
     isScrolled: false,

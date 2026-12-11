@@ -20,13 +20,6 @@ export function BottomNav({ currentTab, onChangeTab, activeDownloadCount = 0 }) 
   const hasInkFrame = theme.id === 'paw-pop' || theme.id === 'fitzgerald-print';
 
   const getTabVisuals = (role) => {
-    if (theme.id === 'charcoal-sand') {
-      return {
-        accentHex: '#D9CBB3',
-        softBg: 'rgba(217, 203, 179, 0.14)',
-        textColor: '#F3EDE2',
-      };
-    }
     if (role === 'secondary') {
       const accentHex = theme.tokens['--accent-secondary'];
       return {
@@ -116,7 +109,7 @@ export function BottomNav({ currentTab, onChangeTab, activeDownloadCount = 0 }) 
                 key={tab.id}
                 type="button"
                 onClick={() => onChangeTab(tab.id)}
-                className="relative z-10 flex flex-col items-center justify-center h-full gap-0.5 pt-1 outline-none spring-press"
+                className="relative z-10 flex flex-col items-center justify-center h-full gap-0.5 pt-1 rounded-full spring-press"
                 aria-label={tab.label}
                 aria-current={isActive ? 'page' : undefined}
               >

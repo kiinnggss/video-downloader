@@ -50,16 +50,19 @@ export function ActiveDownloadCard({ task, onStatusChange }) {
 
   if (isCancelled) {
     return (
-      <div className="surface-card p-4 border-rose-400/70 animate-fade-in flex items-center justify-between">
+      <div className="surface-error p-4 animate-fade-in flex items-center justify-between">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-500 flex items-center justify-center flex-shrink-0">
+          <div
+            className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+            style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--error-text)' }}
+          >
             <X size={18} />
           </div>
           <div className="min-w-0">
-            <h4 className="font-bold text-sm" style={{ color: 'var(--text-primary)' }}>
+            <h4 className="font-bold text-sm" style={{ color: 'var(--error-text)' }}>
               Transfer Cancelled
             </h4>
-            <span className="text-[11px] font-mono truncate block" style={{ color: 'var(--text-muted)' }}>
+            <span className="text-xs font-mono truncate block" style={{ color: 'var(--text-muted)' }}>
               {task.title}
             </span>
           </div>
@@ -170,7 +173,7 @@ export function ActiveDownloadCard({ task, onStatusChange }) {
       </div>
 
       {actionError && (
-        <div className="flex items-center gap-1.5 text-[11px] text-rose-500 bg-rose-500/10 p-2 rounded-xl border border-rose-500/20">
+        <div className="flex items-center gap-1.5 text-xs surface-error p-2.5 rounded-xl font-medium">
           <AlertCircle size={13} />
           <span>{actionError}</span>
         </div>
