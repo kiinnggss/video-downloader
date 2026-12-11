@@ -20,6 +20,13 @@ export function BottomNav({ currentTab, onChangeTab, activeDownloadCount = 0 }) 
   const hasInkFrame = theme.id === 'paw-pop' || theme.id === 'fitzgerald-print';
 
   const getTabVisuals = (role) => {
+    if (theme.id === 'charcoal-sand') {
+      return {
+        accentHex: '#D9CBB3',
+        softBg: 'rgba(217, 203, 179, 0.14)',
+        textColor: '#F3EDE2',
+      };
+    }
     if (role === 'secondary') {
       const accentHex = theme.tokens['--accent-secondary'];
       return {
@@ -77,6 +84,8 @@ export function BottomNav({ currentTab, onChangeTab, activeDownloadCount = 0 }) 
                   borderRadius: isEditorialSharp ? '10px' : '9999px',
                   border: hasInkFrame
                     ? `${theme.tokens['--border-width']} solid var(--border-color)`
+                    : theme.isDark
+                    ? '1px solid rgba(217, 203, 179, 0.18)'
                     : '1px solid rgba(255, 255, 255, 0.65)',
                   boxShadow:
                     theme.id === 'paw-pop'

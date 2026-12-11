@@ -1,4 +1,4 @@
-const CACHE_NAME = 'crystal-cache-v8';
+const CACHE_NAME = 'crystal-cache-v9';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

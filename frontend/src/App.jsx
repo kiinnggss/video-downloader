@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { Download, Palette, Smartphone, Settings, ArrowUp } from 'lucide-react';
 import { ThemeProvider } from './theme/ThemeContext';
 import { InspectorView } from './components/InspectorView';
 import { DownloadsView } from './components/DownloadsView';
@@ -8,8 +9,10 @@ import { BottomNav } from './components/BottomNav';
 import { MiniDownloadBanner } from './components/MiniDownloadBanner';
 import { InstallAppModal } from './components/InstallAppModal';
 import { ThemeSwitcherModal } from './components/ThemeSwitcherModal';
+import { CookieSettingsModal } from './components/CookieSettingsModal';
 import { useTelemetry } from './api/telemetry';
 import { apiClient } from './api/client';
+import { useScrollProgress } from './hooks/useStudioMotion';
 
 function extractSharedUrlFromLocation() {
   if (typeof window === 'undefined' || !window.location.search) return '';
@@ -30,8 +33,10 @@ function CrystalShell() {
   const [installPromptEvent, setInstallPromptEvent] = useState(null);
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
   const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
+  const [isCookieModalOpen, setIsCookieModalOpen] = useState(false);
   const [sharedUrl, setSharedUrl] = useState(() => extractSharedUrlFromLocation());
   const { activeTask } = useTelemetry();
+  const { isScrolled, progress, showBackToTop } = useScrollProgress();
 
   const isDownloading = Boolean(
     activeTask &&
@@ -40,14 +45,12 @@ function CrystalShell() {
         activeTask.status === 'queued')
   );
 
-  // Clean URL query params after consuming shared target link
   useEffect(() => {
     if (sharedUrl && typeof window !== 'undefined' && window.history?.replaceState) {
       window.history.replaceState({}, document.title, window.location.pathname);
     }
   }, [sharedUrl]);
 
-  // Capture PWA install prompt event on Android/Chrome/Edge
   useEffect(() => {
     const handleBeforeInstallPrompt = (e) => {
       e.preventDefault();
@@ -58,7 +61,6 @@ function CrystalShell() {
     return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
   }, []);
 
-  // Keep-alive heartbeat: ping every 25 seconds while tab is open
   useEffect(() => {
     apiClient.pingKeepAlive();
     const interval = setInterval(() => {
@@ -67,7 +69,6 @@ function CrystalShell() {
     return () => clearInterval(interval);
   }, []);
 
-  // Screen Wake Lock: keep mobile screen awake while downloading
   useEffect(() => {
     let wakeLock = null;
     const acquireLock = async () => {
@@ -90,7 +91,102 @@ function CrystalShell() {
   }, [isDownloading]);
 
   return (
-    <div className="min-h-screen theme-canvas flex flex-col justify-between">
+    <div className="relative min-h-screen theme-canvas hero-light-shaft flex flex-col justify-between overflow-x-hidden">
+      {/* Subtle studio film grain */}
+      <div className="film-grain-overlay" aria-hidden="true" />
+
+      {/* Shrinking Frosted-Glass Sticky Header */}
+      <header
+        className={`sticky-header-bar w-full ${isScrolled ? 'is-compact py-2.5' : 'py-4'}`}
+      >
+        <div className="w-full max-w-2xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setTab('home')}
+            className="flex items-center gap-2.5 min-w-0 text-left spring-press"
+            aria-label="Go to Home"
+          >
+            <div
+              className="flex items-center justify-center w-9 h-9 rounded-xl flex-shrink-0"
+              style={{
+                backgroundColor: 'var(--bg-surface-elevated)',
+                color: 'var(--text-secondary)',
+                border: '1px solid var(--border-strong)',
+              }}
+            >
+              <Download size={17} strokeWidth={2.4} />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-baseline gap-2">
+                <span
+                  className="font-display text-xl font-extrabold uppercase tracking-wider leading-none"
+                  style={{ color: 'var(--canvas-text)' }}
+                >
+                  Crystal
+                </span>
+                <span
+                  className="text-[10px] font-mono uppercase tracking-widest hidden sm:inline"
+                  style={{ color: 'var(--canvas-text-muted)' }}
+                >
+                  Media Engine
+                </span>
+              </div>
+            </div>
+          </button>
+
+          <div className="flex items-center gap-1.5 flex-shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsThemeModalOpen(true)}
+              className="flex items-center gap-1.5 px-2.5 py-2 surface-card text-xs font-semibold spring-press"
+              style={{ borderRadius: 'var(--radius-button)' }}
+              title="Appearance & Themes"
+              aria-label="Open theme switcher"
+            >
+              <Palette size={14} style={{ color: 'var(--text-secondary)' }} />
+              <span
+                className="w-2 h-2 rounded-full"
+                style={{ backgroundColor: 'var(--accent)' }}
+              />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsInstallModalOpen(true)}
+              className="p-2 surface-card spring-press"
+              style={{ borderRadius: 'var(--radius-button)', color: 'var(--text-secondary)' }}
+              title="Install web app"
+              aria-label="Install app"
+            >
+              <Smartphone size={14} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsCookieModalOpen(true)}
+              className="p-2 surface-card spring-press"
+              style={{ borderRadius: 'var(--radius-button)', color: 'var(--text-secondary)' }}
+              title="Session cookies & settings"
+              aria-label="Session settings"
+            >
+              <Settings size={14} />
+            </button>
+          </div>
+        </div>
+
+        {/* Hairline scroll-progress bar */}
+        <div
+          className="absolute bottom-0 left-0 right-0 h-[1px] origin-left pointer-events-none"
+          style={{
+            backgroundColor: 'var(--accent)',
+            transform: `scaleX(${progress})`,
+            opacity: isScrolled ? 0.85 : 0,
+            transition: 'opacity 0.2s ease',
+          }}
+          aria-hidden="true"
+        />
+      </header>
+
       <main className="w-full flex-1 flex flex-col pb-24">
         {tab === 'home' && (
           <InspectorView
@@ -98,9 +194,7 @@ function CrystalShell() {
             onConsumeSharedUrl={() => setSharedUrl('')}
             onDownloadStarted={() => setTab('downloads')}
             onNavigate={setTab}
-            onOpenInstallModal={() => setIsInstallModalOpen(true)}
-            onOpenThemeModal={() => setIsThemeModalOpen(true)}
-            hasInstallPrompt={Boolean(installPromptEvent)}
+            onOpenCookieModal={() => setIsCookieModalOpen(true)}
           />
         )}
         {tab === 'downloads' && (
@@ -114,6 +208,20 @@ function CrystalShell() {
         {tab === 'vault' && <VaultView />}
       </main>
 
+      {/* Floating back-to-top button */}
+      {showBackToTop && (
+        <button
+          type="button"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          className="fixed bottom-24 right-4 sm:right-6 z-30 p-2.5 surface-card spring-press animate-fade-in"
+          style={{ borderRadius: 'var(--radius-pill)', color: 'var(--text-secondary)' }}
+          aria-label="Back to top"
+          title="Back to top"
+        >
+          <ArrowUp size={16} />
+        </button>
+      )}
+
       {/* Floating mini download banner when on other screens */}
       {tab !== 'downloads' && isDownloading && (
         <MiniDownloadBanner
@@ -122,24 +230,28 @@ function CrystalShell() {
         />
       )}
 
-      {/* Tactile Floating Bubble Navigation Bar */}
+      {/* Floating Navigation Dock */}
       <BottomNav
         currentTab={tab}
         onChangeTab={setTab}
         activeDownloadCount={isDownloading ? 1 : 0}
       />
 
-      {/* Download to Phone PWA Modal */}
+      {/* Modals */}
       <InstallAppModal
         isOpen={isInstallModalOpen}
         onClose={() => setIsInstallModalOpen(false)}
         installPromptEvent={installPromptEvent}
       />
 
-      {/* Appearance Theme Switcher Modal */}
       <ThemeSwitcherModal
         isOpen={isThemeModalOpen}
         onClose={() => setIsThemeModalOpen(false)}
+      />
+
+      <CookieSettingsModal
+        isOpen={isCookieModalOpen}
+        onClose={() => setIsCookieModalOpen(false)}
       />
     </div>
   );

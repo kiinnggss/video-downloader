@@ -3,12 +3,9 @@ import {
   X,
   Download,
   Loader2,
-  Settings,
-  Smartphone,
   Sparkles,
   Clipboard,
   Play,
-  Palette,
   Link2,
   Film,
   Music,
@@ -18,8 +15,13 @@ import {
 } from 'lucide-react';
 import { apiClient } from '../api/client';
 import { FormatPickerModal } from './FormatPickerModal';
-import { CookieSettingsModal } from './CookieSettingsModal';
 import { MediaPlayerModal } from './MediaPlayerModal';
+import {
+  useSpotlight,
+  useMagneticButton,
+  useTiltGlare,
+  useRevealOnScroll,
+} from '../hooks/useStudioMotion';
 
 const RECENT_URLS_KEY = 'crystal_recent_urls';
 
@@ -51,14 +53,12 @@ export function InspectorView({
   onConsumeSharedUrl,
   onDownloadStarted,
   onNavigate,
-  onOpenInstallModal,
-  onOpenThemeModal,
+  onOpenCookieModal,
 }) {
   const [url, setUrl] = useState('');
   const [loading, setLoading] = useState(false);
   const [inspectData, setInspectData] = useState(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [isCookieModalOpen, setIsCookieModalOpen] = useState(false);
   const [quickDownloading, setQuickDownloading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [pasteHint, setPasteHint] = useState('');
@@ -66,6 +66,12 @@ export function InspectorView({
   const [recentUrls, setRecentUrls] = useState(() => loadRecentUrls());
   const [previewMedia, setPreviewMedia] = useState(null);
   const urlInputRef = useRef(null);
+
+  const spotlight = useSpotlight();
+  const magneticInspect = useMagneticButton(4);
+  const magneticDownload = useMagneticButton(4);
+  const tiltMedia = useTiltGlare(3.5);
+  const recentReveal = useRevealOnScroll();
 
   const runInspect = useCallback(async (targetUrl) => {
     const trimmed = String(targetUrl || '').trim();
@@ -170,97 +176,63 @@ export function InspectorView({
   const hasUrl = Boolean(url.trim());
 
   return (
-    <div className="flex flex-col gap-5 w-full max-w-2xl mx-auto px-4 sm:px-6 pt-5 pb-28">
-      {/* Top Header */}
-      <div className="flex items-center justify-between w-full">
-        <div className="flex items-center gap-3 min-w-0">
-          <div
-            className="relative flex items-center justify-center w-10 h-10 rounded-2xl flex-shrink-0"
-            style={{
-              backgroundColor: 'var(--accent)',
-              color: 'var(--text-on-accent)',
-              boxShadow: 'var(--shadow-button)',
-              border: 'var(--border-width) solid var(--border-color)',
-            }}
-          >
-            <Download size={19} strokeWidth={2.5} />
-          </div>
-          <div className="min-w-0">
-            <h1
-              className="font-display text-lg font-extrabold tracking-tight leading-tight"
-              style={{ color: 'var(--canvas-text)' }}
-            >
-              Crystal
-            </h1>
-            <p className="text-xs truncate" style={{ color: 'var(--canvas-text-muted)' }}>
-              Video & audio downloader
-            </p>
-          </div>
+    <div className="relative flex flex-col gap-6 w-full max-w-2xl mx-auto px-4 sm:px-6 pt-4 pb-28">
+      {/* Editorial Hero Header + Oversized Architectural Watermark */}
+      <section className="relative pt-2 sm:pt-4 pb-1">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute -top-5 -left-2 font-display font-extrabold uppercase tracking-tight leading-none text-[84px] sm:text-[124px] opacity-[0.045] overflow-hidden whitespace-nowrap"
+          style={{ color: 'var(--text-secondary)' }}
+        >
+          CRYSTAL
         </div>
 
-        {/* Utility Actions */}
-        <div className="flex items-center gap-1.5 flex-shrink-0">
-          {onOpenThemeModal && (
-            <button
-              type="button"
-              onClick={onOpenThemeModal}
-              className="flex items-center gap-1.5 px-2.5 py-2 surface-card text-xs font-semibold spring-press"
-              style={{ borderRadius: 'var(--radius-button)' }}
-              title="Appearance & Themes"
-              aria-label="Open theme switcher"
+        <div className="relative flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <span
+              className="text-[11px] font-mono uppercase tracking-[0.18em]"
+              style={{ color: 'var(--canvas-text-muted)' }}
             >
-              <Palette size={15} style={{ color: 'var(--accent-text)' }} />
-              <span
-                className="w-2.5 h-2.5 rounded-full"
-                style={{ backgroundColor: 'var(--accent)' }}
-              />
-            </button>
-          )}
-
-          {onOpenInstallModal && (
-            <button
-              type="button"
-              onClick={onOpenInstallModal}
-              className="p-2.5 surface-card spring-press"
-              style={{ borderRadius: 'var(--radius-button)', color: 'var(--text-primary)' }}
-              title="Install web app"
-              aria-label="Install app"
+              Direct Stream Capture
+            </span>
+            <span
+              className="text-[11px] font-mono px-2.5 py-0.5 rounded-full"
+              style={{
+                backgroundColor: 'var(--bg-surface)',
+                color: 'var(--text-secondary)',
+                border: '1px solid var(--border-color)',
+              }}
             >
-              <Smartphone size={15} />
-            </button>
-          )}
+              MP4 · MP3 · HLS
+            </span>
+          </div>
 
-          <button
-            type="button"
-            onClick={() => setIsCookieModalOpen(true)}
-            className="p-2.5 surface-card spring-press"
-            style={{ borderRadius: 'var(--radius-button)', color: 'var(--text-primary)' }}
-            title="Session cookies & settings"
-            aria-label="Session settings"
+          <h1
+            className="text-4xl sm:text-5xl leading-[0.98] tracking-tight"
+            style={{ color: 'var(--canvas-text)' }}
           >
-            <Settings size={15} />
-          </button>
-        </div>
-      </div>
-
-      {/* Primary URL Input Card */}
-      <form
-        onSubmit={handleInspectSubmit}
-        className="surface-hero p-4 sm:p-5 flex flex-col gap-3.5"
-      >
-        <div className="flex flex-col gap-0.5">
-          <h2
-            className="text-sm font-bold"
-            style={{ color: 'var(--text-on-hero)' }}
-          >
-            Paste a link to download
-          </h2>
-          <p className="text-xs" style={{ color: 'var(--text-on-hero-muted)' }}>
-            Supports YouTube, TikTok, Instagram, HLS, and direct media links.
+            <span className="font-display font-extrabold uppercase tracking-wide">
+              Capture{' '}
+            </span>
+            <span
+              className="font-editorial font-semibold text-[1.06em]"
+              style={{ color: 'var(--text-secondary)' }}
+            >
+              any stream
+            </span>
+          </h1>
+          <p className="text-sm max-w-lg" style={{ color: 'var(--canvas-text-muted)' }}>
+            Paste a link from YouTube, TikTok, Instagram, HLS, or direct media URLs to inspect formats and save clean files.
           </p>
         </div>
+      </section>
 
-        {/* Input Row */}
+      {/* Primary Command Card with Cursor-Spotlight */}
+      <form
+        onSubmit={handleInspectSubmit}
+        onMouseMove={spotlight.onMouseMove}
+        className="surface-hero spotlight-card p-4 sm:p-5 flex flex-col gap-3"
+      >
         <div className="flex flex-col sm:flex-row gap-2.5">
           <div
             className="flex items-center gap-2 p-1.5 pl-3 surface-input flex-1 transition-all"
@@ -298,7 +270,7 @@ export function InspectorView({
               <button
                 type="button"
                 onClick={handlePaste}
-                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-xl flex-shrink-0 spring-press"
+                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg flex-shrink-0 spring-press"
                 style={{
                   backgroundColor: 'var(--bg-surface-muted)',
                   color: 'var(--text-primary)',
@@ -306,7 +278,7 @@ export function InspectorView({
                 }}
                 title="Paste link from clipboard and inspect"
               >
-                <Clipboard size={13} style={{ color: 'var(--accent-text)' }} />
+                <Clipboard size={13} style={{ color: 'var(--text-secondary)' }} />
                 <span>Paste</span>
               </button>
             )}
@@ -315,12 +287,14 @@ export function InspectorView({
           <button
             type="submit"
             disabled={loading || !hasUrl}
-            className="px-5 py-2.5 text-xs font-bold tracking-wide flex items-center justify-center gap-2 spring-press theme-btn-primary flex-shrink-0"
+            onMouseMove={magneticInspect.onMouseMove}
+            onMouseLeave={magneticInspect.onMouseLeave}
+            className="px-6 py-2.5 text-xs font-bold uppercase tracking-wider flex items-center justify-center gap-2 spring-press theme-btn-primary flex-shrink-0"
           >
             {loading ? (
               <>
                 <Loader2 size={14} className="animate-spin" />
-                <span>Scanning...</span>
+                <span>Scanning</span>
               </>
             ) : (
               <>
@@ -338,11 +312,11 @@ export function InspectorView({
         )}
       </form>
 
-      {/* Recent Inspected URLs Quick Chips */}
+      {/* Recent Inspected URLs */}
       {!inspectData && !loading && recentUrls.length > 0 && (
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar px-0.5">
           <span
-            className="flex items-center gap-1 text-xs font-semibold flex-shrink-0"
+            className="flex items-center gap-1 text-xs font-mono flex-shrink-0"
             style={{ color: 'var(--canvas-text-muted)' }}
           >
             <Clock size={12} />
@@ -356,7 +330,7 @@ export function InspectorView({
                 setUrl(item.url);
                 runInspect(item.url);
               }}
-              className="px-2.5 py-1 rounded-full text-xs font-medium truncate max-w-[180px] spring-press"
+              className="px-2.5 py-1 rounded-full text-xs font-medium truncate max-w-[190px] spring-press"
               style={{
                 backgroundColor: 'var(--bg-surface)',
                 color: 'var(--text-secondary)',
@@ -384,7 +358,7 @@ export function InspectorView({
             errorMsg.toLowerCase().includes('403')) && (
             <button
               type="button"
-              onClick={() => setIsCookieModalOpen(true)}
+              onClick={onOpenCookieModal}
               className="text-xs underline font-bold"
               style={{ color: 'var(--error-text)' }}
             >
@@ -396,39 +370,43 @@ export function InspectorView({
 
       {/* Skeleton Loading State */}
       {loading && (
-        <div className="surface-card p-4 flex flex-col gap-3 animate-fade-in">
-          <div className="w-full aspect-video rounded-2xl skeleton-shimmer" />
+        <div className="surface-card p-4 sm:p-5 flex flex-col gap-3 animate-fade-in">
+          <div className="w-full aspect-video rounded-xl skeleton-shimmer" />
           <div className="flex items-center justify-between gap-2">
             <div className="h-4 w-24 rounded-lg skeleton-shimmer" />
             <div className="h-4 w-20 rounded-lg skeleton-shimmer" />
           </div>
           <div className="h-5 w-4/5 rounded-lg skeleton-shimmer" />
-          <div className="grid grid-cols-2 gap-2 pt-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
             <div className="h-10 rounded-xl skeleton-shimmer" />
             <div className="h-10 rounded-xl skeleton-shimmer" />
           </div>
         </div>
       )}
 
-      {/* Inspected Media Result Card */}
+      {/* Inspected Media Result Card with 3D Tilt & Specular Glare */}
       {inspectData && !loading && (
         <div className="surface-card-active overflow-hidden flex flex-col gap-4 p-4 sm:p-5 animate-fade-in">
           <div
-            className="relative w-full aspect-video rounded-2xl overflow-hidden bg-slate-950 group"
+            onMouseMove={tiltMedia.onMouseMove}
+            onMouseLeave={tiltMedia.onMouseLeave}
+            className="tilt-card relative w-full aspect-video rounded-xl overflow-hidden bg-black"
             style={{ border: '1px solid var(--border-color)' }}
           >
             {inspectData.thumbnail ? (
               <img
                 src={inspectData.thumbnail}
                 alt={inspectData.title}
-                className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                decoding="async"
+                className="w-full h-full object-cover"
               />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-white/60">
                 <Film size={32} />
               </div>
             )}
-            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/20 pointer-events-none" />
+            <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/15 pointer-events-none" />
+            <div className="tilt-glare" aria-hidden="true" />
 
             <span className="absolute bottom-2.5 right-2.5 px-2.5 py-1 rounded-full bg-black/80 backdrop-blur-md text-white text-xs font-mono font-bold">
               {Math.floor((inspectData.duration || 0) / 60)}:
@@ -439,7 +417,7 @@ export function InspectorView({
           <div className="flex flex-col gap-1.5">
             <div className="flex items-center justify-between gap-2">
               <span
-                className="text-xs px-2.5 py-0.5 rounded-lg font-semibold truncate"
+                className="text-xs font-mono px-2.5 py-0.5 rounded-md font-medium truncate"
                 style={{
                   backgroundColor: 'var(--bg-surface-muted)',
                   color: 'var(--text-secondary)',
@@ -447,11 +425,11 @@ export function InspectorView({
               >
                 {inspectData.author || 'Direct Stream'}
               </span>
-              <span className="text-xs font-semibold" style={{ color: 'var(--accent-text)' }}>
+              <span className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
                 {(inspectData.formats || []).length} formats
               </span>
             </div>
-            <h2 className="font-display font-extrabold text-base line-clamp-2 leading-snug">
+            <h2 className="font-display font-bold text-2xl tracking-wide line-clamp-2 leading-tight">
               {inspectData.title}
             </h2>
           </div>
@@ -461,7 +439,9 @@ export function InspectorView({
               type="button"
               onClick={handleQuickBestDownload}
               disabled={quickDownloading}
-              className="py-3 px-4 font-bold text-xs tracking-wide flex items-center justify-center gap-1.5 spring-press theme-btn-primary"
+              onMouseMove={magneticDownload.onMouseMove}
+              onMouseLeave={magneticDownload.onMouseLeave}
+              className="py-3 px-4 font-bold text-xs uppercase tracking-wider flex items-center justify-center gap-1.5 spring-press theme-btn-primary"
             >
               {quickDownloading ? (
                 <Loader2 size={14} className="animate-spin" />
@@ -474,7 +454,7 @@ export function InspectorView({
             <button
               type="button"
               onClick={() => setIsModalOpen(true)}
-              className="py-3 px-4 text-xs font-bold flex items-center justify-center gap-1.5 spring-press"
+              className="py-3 px-4 text-xs font-semibold flex items-center justify-center gap-1.5 spring-press"
               style={{
                 backgroundColor: 'var(--bg-surface-muted)',
                 color: 'var(--text-primary)',
@@ -489,20 +469,25 @@ export function InspectorView({
         </div>
       )}
 
-      {/* Recent Downloads Strip */}
+      {/* Recent Downloads Strip with One-Shot Scroll Reveal */}
       {!inspectData && !loading && recentFiles.length > 0 && (
-        <div className="flex flex-col gap-2.5">
-          <div className="flex items-center justify-between px-0.5">
-            <h3
-              className="font-display text-sm font-extrabold"
+        <section
+          ref={recentReveal.ref}
+          className={`flex flex-col gap-3 reveal-section ${
+            recentReveal.visible ? 'reveal-visible' : ''
+          }`}
+        >
+          <div className="flex items-center justify-between px-0.5 border-b pb-2" style={{ borderColor: 'var(--border-color)' }}>
+            <h2
+              className="font-display text-lg font-bold uppercase tracking-wider"
               style={{ color: 'var(--canvas-text)' }}
             >
               Recent Downloads
-            </h3>
+            </h2>
             <button
               type="button"
               onClick={() => onNavigate?.('files')}
-              className="text-xs font-bold flex items-center gap-0.5 spring-press"
+              className="text-xs font-mono font-semibold flex items-center gap-0.5 spring-press"
               style={{ color: 'var(--canvas-text-muted)' }}
             >
               <span>See All</span>
@@ -515,23 +500,29 @@ export function InspectorView({
               <div
                 key={file.file_id}
                 onClick={() => setPreviewMedia(file)}
-                className="surface-card p-3 flex items-center justify-between gap-3 cursor-pointer spring-press"
+                onMouseMove={spotlight.onMouseMove}
+                className="surface-card spotlight-card p-3 flex items-center justify-between gap-3 cursor-pointer spring-press"
               >
                 <div className="flex items-center gap-3 min-w-0">
-                  <div className="w-12 h-10 rounded-xl bg-slate-900 overflow-hidden relative flex items-center justify-center flex-shrink-0">
+                  <div className="w-14 h-10 rounded-lg bg-black overflow-hidden relative flex items-center justify-center flex-shrink-0">
                     {file.thumbnail ? (
-                      <img src={file.thumbnail} alt={file.title} className="w-full h-full object-cover" />
+                      <img
+                        src={file.thumbnail}
+                        alt={file.title}
+                        decoding="async"
+                        className="w-full h-full object-cover"
+                      />
                     ) : file.category === 'music' ? (
-                      <Music size={16} className="text-white" />
+                      <Music size={15} className="text-white" />
                     ) : (
-                      <Film size={16} className="text-white" />
+                      <Film size={15} className="text-white" />
                     )}
                     <div className="absolute inset-0 bg-black/35 flex items-center justify-center">
-                      <Play size={12} fill="white" className="text-white" />
+                      <Play size={11} fill="white" className="text-white" />
                     </div>
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                    <p className="text-xs font-semibold truncate" style={{ color: 'var(--text-primary)' }}>
                       {file.title}
                     </p>
                     <p className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>
@@ -544,10 +535,11 @@ export function InspectorView({
                   href={`/api/files/${file.file_id}/download`}
                   download={file.filename}
                   onClick={(e) => e.stopPropagation()}
-                  className="p-2 rounded-xl flex-shrink-0"
+                  className="p-2 rounded-lg flex-shrink-0"
                   style={{
                     backgroundColor: 'var(--bg-surface-muted)',
-                    color: 'var(--accent-text)',
+                    color: 'var(--text-secondary)',
+                    border: '1px solid var(--border-color)',
                   }}
                   title="Save to device"
                   aria-label="Save to device"
@@ -557,7 +549,7 @@ export function InspectorView({
               </div>
             ))}
           </div>
-        </div>
+        </section>
       )}
 
       {/* Format Modal */}
@@ -569,13 +561,7 @@ export function InspectorView({
         onConfirm={handleConfirmDownload}
       />
 
-      {/* Cookie / Session Settings Modal */}
-      <CookieSettingsModal
-        isOpen={isCookieModalOpen}
-        onClose={() => setIsCookieModalOpen(false)}
-      />
-
-      {/* Inline Media Player for Recent Downloads */}
+      {/* Inline Media Player */}
       <MediaPlayerModal
         media={previewMedia}
         isOpen={Boolean(previewMedia)}
