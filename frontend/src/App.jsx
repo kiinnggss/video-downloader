@@ -35,15 +35,11 @@ function CrystalShell() {
   const [isThemeModalOpen, setIsThemeModalOpen] = useState(false);
   const [isCookieModalOpen, setIsCookieModalOpen] = useState(false);
   const [sharedUrl, setSharedUrl] = useState(() => extractSharedUrlFromLocation());
-  const { activeTask } = useTelemetry();
+  const { activeTask, activeTasks, lastUpdate, connectionState } = useTelemetry();
   const { isScrolled, progress, showBackToTop } = useScrollProgress();
 
-  const isDownloading = Boolean(
-    activeTask &&
-      (activeTask.status === 'downloading' ||
-        activeTask.status === 'paused' ||
-        activeTask.status === 'queued')
-  );
+  const isDownloading = activeTasks.length > 0;
+  const showMiniBanner = tab !== 'downloads' && isDownloading;
 
   useEffect(() => {
     if (sharedUrl && typeof window !== 'undefined' && window.history?.replaceState) {
@@ -96,7 +92,7 @@ function CrystalShell() {
       <header
         className={`sticky-header-bar w-full ${isScrolled ? 'is-compact py-2.5' : 'py-4'}`}
       >
-        <div className="w-full max-w-2xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
+        <div className="w-full max-w-4xl mx-auto px-4 sm:px-6 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => setTab('home')}
@@ -161,12 +157,13 @@ function CrystalShell() {
             <button
               type="button"
               onClick={() => setIsCookieModalOpen(true)}
-              className="p-2 surface-card spring-press"
+              className="flex items-center gap-1.5 px-2.5 py-2 surface-card text-xs font-semibold spring-press"
               style={{ borderRadius: 'var(--radius-button)', color: 'var(--text-secondary)' }}
-              title="Session cookies & settings"
-              aria-label="Session settings"
+              title="Download settings & cookies"
+              aria-label="Download settings and cookies"
             >
               <Settings size={14} />
+              <span className="hidden sm:inline">Settings</span>
             </button>
           </div>
         </div>
@@ -189,28 +186,34 @@ function CrystalShell() {
           <InspectorView
             sharedUrl={sharedUrl}
             onConsumeSharedUrl={() => setSharedUrl('')}
-            onDownloadStarted={() => setTab('downloads')}
             onNavigate={setTab}
             onOpenCookieModal={() => setIsCookieModalOpen(true)}
           />
         )}
         {tab === 'downloads' && (
           <DownloadsView
-            activeTask={activeTask}
+            activeTasks={activeTasks}
+            lastUpdate={lastUpdate}
+            connectionState={connectionState}
             onGoToHome={() => setTab('home')}
             onGoToFiles={() => setTab('files')}
           />
         )}
-        {tab === 'files' && <FilesView activeTask={activeTask} />}
+        {tab === 'files' && (
+          <FilesView
+            activeTasks={activeTasks}
+            lastUpdate={lastUpdate}
+          />
+        )}
         {tab === 'vault' && <VaultView />}
       </main>
 
-      {/* Floating back-to-top button */}
+      {/* Floating back-to-top button (shifts above mini banner when active) */}
       {showBackToTop && (
         <button
           type="button"
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-          className="fixed bottom-24 right-4 sm:right-6 z-30 p-2.5 surface-card spring-press animate-fade-in"
+          className={`fixed ${showMiniBanner ? 'bottom-40' : 'bottom-24'} right-4 sm:right-6 z-30 w-10 h-10 flex items-center justify-center surface-card spring-press animate-fade-in`}
           style={{ borderRadius: 'var(--radius-pill)', color: 'var(--text-secondary)' }}
           aria-label="Back to top"
           title="Back to top"
@@ -220,9 +223,9 @@ function CrystalShell() {
       )}
 
       {/* Floating mini download banner when on other screens */}
-      {tab !== 'downloads' && isDownloading && (
+      {showMiniBanner && (
         <MiniDownloadBanner
-          task={activeTask}
+          tasks={activeTasks}
           onOpenDownloads={() => setTab('downloads')}
         />
       )}
@@ -231,7 +234,7 @@ function CrystalShell() {
       <BottomNav
         currentTab={tab}
         onChangeTab={setTab}
-        activeDownloadCount={isDownloading ? 1 : 0}
+        activeDownloadCount={activeTasks.length}
       />
 
       {/* Modals */}

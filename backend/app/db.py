@@ -46,6 +46,14 @@ def init_db(db_path: str = None):
             conn.execute("ALTER TABLE tasks ADD COLUMN error_message TEXT")
         except sqlite3.OperationalError:
             pass
+        try:
+            conn.execute("ALTER TABLE tasks ADD COLUMN format_id TEXT DEFAULT 'best'")
+        except sqlite3.OperationalError:
+            pass
+        try:
+            conn.execute("ALTER TABLE tasks ADD COLUMN is_audio INTEGER DEFAULT 0")
+        except sqlite3.OperationalError:
+            pass
         conn.execute("""
             CREATE TABLE IF NOT EXISTS media_files (
                 file_id TEXT PRIMARY KEY,
@@ -92,11 +100,12 @@ def save_task(task: DownloadTask, db_path: str = None):
     with conn:
         conn.execute("""
             INSERT OR REPLACE INTO tasks 
-            (task_id, url, title, status, progress, speed, downloaded_bytes, total_bytes, eta_seconds, in_vault, file_id, filename, device_id, error_message)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (task_id, url, title, status, progress, speed, downloaded_bytes, total_bytes, eta_seconds, in_vault, format_id, is_audio, file_id, filename, device_id, error_message)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
             task.task_id, task.url, task.title, task.status, task.progress, task.speed,
             task.downloaded_bytes, task.total_bytes, task.eta_seconds, 1 if task.in_vault else 0,
+            task.format_id or "best", 1 if task.is_audio else 0,
             task.file_id, task.filename, task.device_id, task.error_message
         ))
     conn.close()
@@ -121,6 +130,8 @@ def get_task(task_id: str, db_path: str = None) -> Optional[DownloadTask]:
         total_bytes=row["total_bytes"],
         eta_seconds=row["eta_seconds"],
         in_vault=bool(row["in_vault"]),
+        format_id=row["format_id"] if "format_id" in keys and row["format_id"] else "best",
+        is_audio=bool(row["is_audio"]) if "is_audio" in keys else False,
         file_id=row["file_id"] if "file_id" in keys else None,
         filename=row["filename"] if "filename" in keys else None,
         device_id=row["device_id"] if "device_id" in keys else None,
@@ -230,6 +241,8 @@ def list_tasks(device_id: Optional[str] = None, limit: int = 20, db_path: str = 
                 total_bytes=row["total_bytes"],
                 eta_seconds=row["eta_seconds"],
                 in_vault=bool(row["in_vault"]),
+                format_id=row["format_id"] if "format_id" in keys and row["format_id"] else "best",
+                is_audio=bool(row["is_audio"]) if "is_audio" in keys else False,
                 file_id=row["file_id"] if "file_id" in keys else None,
                 filename=row["filename"] if "filename" in keys else None,
                 device_id=row["device_id"] if "device_id" in keys else None,
@@ -237,6 +250,25 @@ def list_tasks(device_id: Optional[str] = None, limit: int = 20, db_path: str = 
             )
         )
     return results
+
+
+def clear_tasks(device_id: Optional[str] = None, db_path: str = None) -> int:
+    """Deletes finished, failed, and cancelled transfer history rows for a device."""
+    conn = get_connection(db_path)
+    with conn:
+        cursor = conn.cursor()
+        if device_id:
+            cursor.execute(
+                "DELETE FROM tasks WHERE device_id = ? AND status IN ('finished', 'error', 'cancelled')",
+                (device_id,),
+            )
+        else:
+            cursor.execute(
+                "DELETE FROM tasks WHERE status IN ('finished', 'error', 'cancelled')"
+            )
+        deleted = cursor.rowcount
+    conn.close()
+    return deleted
 
 
 def move_media_to_vault(file_id: str, new_filepath: Optional[str] = None, db_path: str = None) -> Optional[MediaFile]:

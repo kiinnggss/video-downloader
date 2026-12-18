@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Pause, Play, X, Loader2, AlertCircle, Clock, ArrowDownCircle } from 'lucide-react';
+import { Pause, Play, X, Loader2, AlertCircle, Clock, ArrowDownCircle, Lock } from 'lucide-react';
 import { apiClient } from '../api/client';
+import { formatEta, formatBytes } from '../utils/preferences';
 
 export function ActiveDownloadCard({ task, onStatusChange }) {
   const [loadingAction, setLoadingAction] = useState(false);
@@ -9,15 +10,18 @@ export function ActiveDownloadCard({ task, onStatusChange }) {
   if (!task || task.status === 'finished') return null;
 
   const isPaused = task.status === 'paused';
+  const isQueued = task.status === 'queued';
   const isCancelled = task.status === 'cancelled';
-  const downloadedMb = ((task.downloaded_bytes || 0) / (1024 * 1024)).toFixed(2);
-  const totalMb =
-    task.total_bytes && task.total_bytes > 0
-      ? (task.total_bytes / (1024 * 1024)).toFixed(2)
-      : null;
+  const displayTitle = task.in_vault
+    ? 'Private Vault item'
+    : task.title || (isQueued ? 'Waiting in queue...' : 'Downloading...');
+  const downloadedLabel = formatBytes(task.downloaded_bytes || 0);
+  const totalLabel = task.total_bytes && task.total_bytes > 0 ? formatBytes(task.total_bytes) : null;
+  const etaLabel = !isPaused && !isQueued ? formatEta(task.eta_seconds) : '';
+  const pct = Math.min(100, Math.max(0, Number(task.progress) || 0));
 
   const handleTogglePause = async () => {
-    if (loadingAction || !task.task_id) return;
+    if (loadingAction || !task.task_id || isQueued) return;
     setLoadingAction(true);
     setActionError('');
     try {
@@ -63,7 +67,7 @@ export function ActiveDownloadCard({ task, onStatusChange }) {
               Transfer Cancelled
             </h4>
             <span className="text-xs font-mono truncate block" style={{ color: 'var(--text-muted)' }}>
-              {task.title}
+              {displayTitle}
             </span>
           </div>
         </div>
@@ -73,99 +77,141 @@ export function ActiveDownloadCard({ task, onStatusChange }) {
 
   return (
     <div className="surface-card-active p-4 animate-fade-in flex flex-col gap-3">
-      {/* Row 1: Artwork / Icon + Title + Controls */}
       <div className="flex items-center gap-3">
         <div
-          className="relative w-12 h-12 rounded-2xl flex items-center justify-center flex-shrink-0"
+          className="relative w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0"
           style={{
-            backgroundColor: isPaused ? 'var(--accent-vault-soft)' : 'var(--accent-soft)',
-            color: isPaused ? 'var(--accent-vault-text)' : 'var(--accent-text)',
+            backgroundColor: task.in_vault || isPaused ? 'var(--accent-vault-soft)' : 'var(--accent-soft)',
+            color: task.in_vault || isPaused ? 'var(--accent-vault-text)' : 'var(--accent-text)',
           }}
         >
-          {!isPaused && (
-            <span
-              className="absolute w-9 h-9 rounded-full radar-ping"
-              style={{ backgroundColor: 'var(--accent-soft)' }}
-            />
+          {task.in_vault ? (
+            <Lock size={19} className="relative z-10" />
+          ) : (
+            <ArrowDownCircle size={20} className="relative z-10" />
           )}
-          <ArrowDownCircle size={22} className="relative z-10" />
         </div>
 
         <div className="flex-1 min-w-0">
           <div className="flex items-center justify-between gap-2">
-            <h4 className="font-bold text-sm truncate" style={{ color: 'var(--text-primary)' }}>
-              {task.title || 'Downloading stream...'}
-            </h4>
+            <div className="flex items-center gap-2 min-w-0">
+              <h4 className="font-bold text-sm truncate" style={{ color: 'var(--text-primary)' }}>
+                {displayTitle}
+              </h4>
+              {task.in_vault && (
+                <span
+                  className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded flex-shrink-0"
+                  style={{
+                    backgroundColor: 'var(--accent-vault-soft)',
+                    color: 'var(--accent-vault-text)',
+                  }}
+                >
+                  VAULT
+                </span>
+              )}
+              {task.is_audio && (
+                <span
+                  className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded flex-shrink-0"
+                  style={{
+                    backgroundColor: 'var(--bg-surface-muted)',
+                    color: 'var(--text-secondary)',
+                  }}
+                >
+                  MP3
+                </span>
+              )}
+            </div>
 
-            <div className="flex items-center gap-2 flex-shrink-0">
+            <div className="flex items-center gap-1.5 flex-shrink-0">
+              {!isQueued && (
+                <button
+                  type="button"
+                  onClick={handleTogglePause}
+                  disabled={loadingAction}
+                  className="w-10 h-10 rounded-xl flex items-center justify-center transition-all spring-press"
+                  style={{
+                    backgroundColor: isPaused ? 'var(--accent-vault)' : 'var(--accent)',
+                    color: isPaused ? '#FFFFFF' : 'var(--text-on-accent)',
+                    border: '1px solid var(--border-color)',
+                  }}
+                  title={isPaused ? 'Resume transfer' : 'Pause transfer'}
+                  aria-label={isPaused ? 'Resume transfer' : 'Pause transfer'}
+                >
+                  {loadingAction ? (
+                    <Loader2 size={15} className="animate-spin" />
+                  ) : isPaused ? (
+                    <Play size={15} strokeWidth={2.5} />
+                  ) : (
+                    <Pause size={15} strokeWidth={2.5} />
+                  )}
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={handleCancel}
                 disabled={loadingAction}
-                className="text-xs font-semibold hover:text-rose-500 transition-colors"
-                style={{ color: 'var(--text-muted)' }}
-                title="Cancel download"
-                aria-label="Cancel Download"
-              >
-                cancel
-              </button>
-
-              <button
-                type="button"
-                onClick={handleTogglePause}
-                disabled={loadingAction}
-                className="w-8 h-8 rounded-full flex items-center justify-center transition-all spring-press"
+                className="w-10 h-10 rounded-xl flex items-center justify-center transition-colors spring-press"
                 style={{
-                  backgroundColor: isPaused ? 'var(--accent-vault)' : 'var(--accent)',
-                  color: 'var(--text-on-accent)',
+                  backgroundColor: 'var(--bg-surface-muted)',
+                  color: 'var(--text-secondary)',
                   border: '1px solid var(--border-color)',
                 }}
-                title={isPaused ? 'Resume transfer' : 'Pause transfer'}
-                aria-label={isPaused ? 'Resume Transfer' : 'Pause Transfer'}
+                title="Cancel download"
+                aria-label="Cancel download"
               >
-                {loadingAction ? (
-                  <Loader2 size={14} className="animate-spin" />
-                ) : isPaused ? (
-                  <Play size={14} strokeWidth={2.6} />
-                ) : (
-                  <Pause size={14} strokeWidth={2.6} />
-                )}
+                <X size={15} />
               </button>
             </div>
           </div>
 
-          {/* Linear Sleek Progress Bar */}
           <div
+            role="progressbar"
+            aria-valuenow={Math.round(pct)}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label={`Download progress for ${displayTitle}`}
             className="w-full h-2 rounded-full overflow-hidden mt-2.5"
             style={{ backgroundColor: 'var(--bg-surface-muted)' }}
           >
             <div
               className="h-full rounded-full transition-all duration-300"
               style={{
-                width: `${Math.max(3, task.progress || 0)}%`,
-                backgroundColor: isPaused ? 'var(--accent-vault)' : 'var(--accent)',
+                width: `${isQueued ? 8 : Math.max(3, pct)}%`,
+                backgroundColor: isPaused || task.in_vault ? 'var(--accent-vault)' : 'var(--accent)',
+                opacity: isQueued ? 0.45 : 1,
               }}
             />
           </div>
 
-          {/* Telemetry Meta Row: Speed on left, Percentage & MB on right */}
           <div
-            className="flex items-center justify-between text-[11px] font-mono pt-1.5"
+            className="flex items-center justify-between text-[11px] font-mono tabular-nums pt-1.5 gap-2"
             style={{ color: 'var(--text-muted)' }}
           >
-            <span className="font-bold" style={{ color: isPaused ? 'var(--accent-vault-text)' : 'var(--accent-text)' }}>
-              {isPaused ? 'Paused' : task.speed || 'Initializing...'}
+            <span
+              className="font-bold truncate"
+              style={{
+                color: isPaused
+                  ? 'var(--accent-vault-text)'
+                  : isQueued
+                  ? 'var(--text-muted)'
+                  : 'var(--accent-text)',
+              }}
+            >
+              {isPaused ? 'Paused' : isQueued ? 'Queued' : task.speed || 'Starting...'}
             </span>
 
-            <div className="flex items-center gap-2">
-              {task.eta_seconds && !isPaused ? (
-                <span className="flex items-center gap-0.5">
+            <div className="flex items-center gap-2 flex-shrink-0">
+              {etaLabel ? (
+                <span className="flex items-center gap-1">
                   <Clock size={10} />
-                  <span>{task.eta_seconds}s</span>
+                  <span>{etaLabel}</span>
                 </span>
               ) : null}
               <span className="font-semibold" style={{ color: 'var(--text-secondary)' }}>
-                {task.progress}%{totalMb ? ` of ${totalMb} MB` : ` (${downloadedMb} MB)`}
+                {isQueued
+                  ? 'Waiting'
+                  : `${pct}%${totalLabel ? ` of ${totalLabel}` : ` (${downloadedLabel})`}`}
               </span>
             </div>
           </div>

@@ -8,7 +8,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from sse_starlette.sse import EventSourceResponse
 
-from app.models import InspectRequest, InspectResponse, DownloadRequest, DownloadTask, MediaFile
+from app.models import (
+    InspectRequest,
+    InspectResponse,
+    DownloadRequest,
+    BatchDownloadRequest,
+    ZipDownloadRequest,
+    DownloadTask,
+    MediaFile,
+)
 from app.services.extractor import extract_video_info
 from app.services.downloader import (
     start_download,
@@ -36,6 +44,7 @@ from app.db import (
     save_media_file,
     delete_media_file,
     list_tasks,
+    clear_tasks,
     move_media_to_vault,
 )
 from app.config import VAULT_STORAGE, PUBLIC_STORAGE
@@ -86,10 +95,21 @@ def inspect_url(req: InspectRequest, x_device_id: Optional[str] = Header(None, a
 @app.get("/api/downloads")
 def get_downloads_history(
     device_id: Optional[str] = Query(None),
+    limit: int = Query(100, ge=1, le=200),
     x_device_id: Optional[str] = Header(None, alias="X-Device-Id"),
 ):
     target_device = device_id or x_device_id
-    return list_tasks(device_id=target_device, limit=25)
+    return list_tasks(device_id=target_device, limit=limit)
+
+
+@app.delete("/api/downloads")
+def clear_downloads_history(
+    device_id: Optional[str] = Query(None),
+    x_device_id: Optional[str] = Header(None, alias="X-Device-Id"),
+):
+    target_device = device_id or x_device_id
+    deleted = clear_tasks(device_id=target_device)
+    return {"status": "ok", "deleted": deleted}
 
 
 @app.post("/api/downloads")
@@ -101,6 +121,31 @@ def create_download(req: DownloadRequest, x_device_id: Optional[str] = Header(No
         return {"task_id": task_id, "status": "queued"}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to start download: {str(e)}")
+
+
+@app.post("/api/downloads/batch")
+def create_batch_downloads(req: BatchDownloadRequest, x_device_id: Optional[str] = Header(None, alias="X-Device-Id")):
+    device_id = req.device_id or x_device_id
+    cleaned_urls = []
+    seen = set()
+    for raw in req.urls:
+        u = str(raw or "").strip()
+        if u and u.startswith(("http://", "https://")) and u not in seen:
+            seen.add(u)
+            cleaned_urls.append(u)
+    if not cleaned_urls:
+        raise HTTPException(status_code=400, detail="No valid URLs provided")
+    task_ids = []
+    for url in cleaned_urls[:50]:
+        dl_req = DownloadRequest(
+            url=url,
+            format_id=req.format_id,
+            is_audio=req.is_audio,
+            in_vault=req.in_vault,
+            device_id=device_id,
+        )
+        task_ids.append(start_download(dl_req))
+    return {"task_ids": task_ids, "count": len(task_ids), "status": "queued"}
 
 
 @app.post("/api/downloads/{task_id}/pause")
@@ -221,6 +266,59 @@ def stream_media(
             raise HTTPException(status_code=401, detail="Vault locked")
     range_header = request.headers.get("Range")
     return stream_file_range(media.filepath, range_header)
+
+
+@app.post("/api/files/download-zip")
+def download_files_zip(
+    req: ZipDownloadRequest,
+    authorization: Optional[str] = Header(None),
+    token: Optional[str] = Query(None),
+):
+    import tempfile
+    import zipfile
+    from starlette.background import BackgroundTask
+
+    auth_token = token or (authorization.replace("Bearer ", "").strip() if authorization else "")
+    selected_files = []
+    for fid in req.file_ids[:100]:
+        media = get_media_file(fid)
+        if not media or not media.filepath or not os.path.exists(media.filepath):
+            continue
+        if media.in_vault and not verify_vault_token(auth_token):
+            raise HTTPException(status_code=401, detail="Vault locked")
+        selected_files.append(media)
+
+    if not selected_files:
+        raise HTTPException(status_code=404, detail="No valid files found to archive")
+
+    tmp = tempfile.NamedTemporaryFile(prefix="crystal_bundle_", suffix=".zip", delete=False)
+    tmp_path = tmp.name
+    tmp.close()
+
+    used_names = {}
+    with zipfile.ZipFile(tmp_path, "w", compression=zipfile.ZIP_STORED) as zf:
+        for media in selected_files:
+            arcname = media.filename or f"{media.file_id}.mp4"
+            if arcname in used_names:
+                used_names[arcname] += 1
+                stem, ext = os.path.splitext(arcname)
+                arcname = f"{stem}_{used_names[arcname]}{ext}"
+            else:
+                used_names[arcname] = 0
+            zf.write(media.filepath, arcname=arcname)
+
+    def _cleanup(path: str):
+        try:
+            os.remove(path)
+        except OSError:
+            pass
+
+    return FileResponse(
+        tmp_path,
+        media_type="application/zip",
+        filename="crystal-downloads.zip",
+        background=BackgroundTask(_cleanup, tmp_path),
+    )
 
 
 @app.get("/api/files/{file_id}/download")

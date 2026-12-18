@@ -32,6 +32,7 @@ class DownloadController:
 
 controllers: Dict[str, DownloadController] = {}
 controllers_lock = threading.Lock()
+DOWNLOAD_SEMAPHORE = threading.BoundedSemaphore(2)
 
 def get_controller(task_id: str) -> Optional[DownloadController]:
     with controllers_lock:
@@ -173,18 +174,23 @@ def run_download_thread(task_id: str, req: DownloadRequest, db_path: str = None)
 
     last_db_save_time = 0.0
     last_saved_status = None
+    last_known_title = "Downloading..."
 
     def progress_hook(d: Dict[str, Any]):
-        nonlocal last_db_save_time, last_saved_status
+        nonlocal last_db_save_time, last_saved_status, last_known_title
         if ctrl.cancelled:
             raise DownloadCancelledException("Download cancelled by user")
+
+        info_dict_pre = d.get("info_dict") or {}
+        if info_dict_pre.get("title"):
+            last_known_title = info_dict_pre["title"]
 
         while not ctrl.pause_event.is_set():
             if last_saved_status != "paused":
                 task_paused = DownloadTask(
                     task_id=task_id,
                     url=req.url,
-                    title="Paused",
+                    title=last_known_title,
                     status="paused",
                     progress=calculate_progress(int(d.get("downloaded_bytes") or 0), int(d.get("total_bytes") or d.get("total_bytes_estimate") or 0)),
                     speed="0 Mb/s",
@@ -192,6 +198,8 @@ def run_download_thread(task_id: str, req: DownloadRequest, db_path: str = None)
                     total_bytes=int(d.get("total_bytes") or d.get("total_bytes_estimate") or 0),
                     eta_seconds=None,
                     in_vault=req.in_vault,
+                    format_id=req.format_id,
+                    is_audio=req.is_audio,
                     device_id=req.device_id,
                 )
                 save_task(task_paused, db_path=db_path)
@@ -221,7 +229,7 @@ def run_download_thread(task_id: str, req: DownloadRequest, db_path: str = None)
         task = DownloadTask(
             task_id=task_id,
             url=req.url,
-            title=info_dict.get("title", "Downloading..."),
+            title=info_dict.get("title") or last_known_title,
             status=status,
             progress=progress,
             speed=speed_str,
@@ -229,6 +237,8 @@ def run_download_thread(task_id: str, req: DownloadRequest, db_path: str = None)
             total_bytes=total,
             eta_seconds=int(eta) if eta is not None else None,
             in_vault=req.in_vault,
+            format_id=req.format_id,
+            is_audio=req.is_audio,
             device_id=req.device_id,
         )
 
@@ -295,7 +305,15 @@ def run_download_thread(task_id: str, req: DownloadRequest, db_path: str = None)
         ydl_opts["format"] = _build_video_format_selector(req.format_id)
         ydl_opts["merge_output_format"] = "mp4"
 
+    acquired_slot = False
     try:
+        while not acquired_slot:
+            if ctrl.cancelled:
+                raise DownloadCancelledException("Download cancelled by user")
+            acquired_slot = DOWNLOAD_SEMAPHORE.acquire(timeout=0.25)
+        if ctrl.cancelled:
+            raise DownloadCancelledException("Download cancelled by user")
+
         info = None
         try:
             with yt_dlp.YoutubeDL(ydl_opts) as ydl:
@@ -358,6 +376,8 @@ def run_download_thread(task_id: str, req: DownloadRequest, db_path: str = None)
             downloaded_bytes=media.filesize,
             total_bytes=media.filesize,
             in_vault=req.in_vault,
+            format_id=req.format_id,
+            is_audio=req.is_audio,
             file_id=media.file_id,
             filename=media.filename,
             device_id=req.device_id,
@@ -375,6 +395,8 @@ def run_download_thread(task_id: str, req: DownloadRequest, db_path: str = None)
             downloaded_bytes=0,
             total_bytes=0,
             in_vault=req.in_vault,
+            format_id=req.format_id,
+            is_audio=req.is_audio,
             device_id=req.device_id,
         )
         save_task(cancelled_task, db_path=db_path)
@@ -391,6 +413,8 @@ def run_download_thread(task_id: str, req: DownloadRequest, db_path: str = None)
             downloaded_bytes=0,
             total_bytes=0,
             in_vault=req.in_vault,
+            format_id=req.format_id,
+            is_audio=req.is_audio,
             device_id=req.device_id,
             error_message=format_extraction_error(e),
         )
@@ -398,6 +422,8 @@ def run_download_thread(task_id: str, req: DownloadRequest, db_path: str = None)
         broadcast_telemetry(failed_task.model_dump())
         cleanup_partial_files(target_dir, task_id)
     finally:
+        if acquired_slot:
+            DOWNLOAD_SEMAPHORE.release()
         remove_controller(task_id)
 
 def start_download(req: DownloadRequest, db_path: str = None) -> str:
@@ -406,16 +432,19 @@ def start_download(req: DownloadRequest, db_path: str = None) -> str:
     task = DownloadTask(
         task_id=task_id,
         url=req.url,
-        title="Starting download...",
+        title="Queued download...",
         status="queued",
         progress=0.0,
         speed="0 Mb/s",
         downloaded_bytes=0,
         total_bytes=0,
         in_vault=req.in_vault,
+        format_id=req.format_id,
+        is_audio=req.is_audio,
         device_id=req.device_id,
     )
     save_task(task, db_path=db_path)
+    broadcast_telemetry(task.model_dump())
     t = threading.Thread(target=run_download_thread, args=(task_id, req, db_path), daemon=True)
     t.start()
     return task_id

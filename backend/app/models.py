@@ -22,10 +22,20 @@ class InspectResponse(BaseModel):
 
 class DownloadRequest(BaseModel):
     url: str
-    format_id: str
+    format_id: str = "best"
     is_audio: bool = False
     in_vault: bool = False
     device_id: Optional[str] = None
+
+class BatchDownloadRequest(BaseModel):
+    urls: List[str]
+    format_id: str = "best"
+    is_audio: bool = False
+    in_vault: bool = False
+    device_id: Optional[str] = None
+
+class ZipDownloadRequest(BaseModel):
+    file_ids: List[str]
 
 class DownloadTask(BaseModel):
     task_id: str
@@ -38,6 +48,8 @@ class DownloadTask(BaseModel):
     total_bytes: int = 0
     eta_seconds: Optional[int] = None
     in_vault: bool = False
+    format_id: Optional[str] = "best"
+    is_audio: bool = False
     file_id: Optional[str] = None
     filename: Optional[str] = None
     device_id: Optional[str] = None

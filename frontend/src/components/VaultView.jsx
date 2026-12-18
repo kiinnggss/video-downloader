@@ -425,7 +425,7 @@ export function VaultView() {
             </span>
           </div>
           <p className="text-xs pt-0.5" style={{ color: 'var(--canvas-text-muted)' }}>
-            Offline IndexedDB storage & VLC export
+            PIN-locked private storage and offline playback
           </p>
         </div>
 

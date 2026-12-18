@@ -1,32 +1,52 @@
 import React, { useState, useEffect } from 'react';
 import { Film, Music, Shield, Check, X, Download, Lock } from 'lucide-react';
+import { formatBytes } from '../utils/preferences';
 
 export function FormatPickerModal({
   inspectData,
   isOpen,
   defaultInVault = false,
+  defaultAudio = false,
   onClose,
   onConfirm,
 }) {
   const [selectedFormat, setSelectedFormat] = useState(
     inspectData?.formats?.[0]?.format_id || 'best'
   );
-  const [isAudio, setIsAudio] = useState(false);
-  const [inVault, setInVault] = useState(defaultInVault);
-  const [tabFilter, setTabFilter] = useState('all');
+  const [isAudio, setIsAudio] = useState(Boolean(defaultAudio));
+  const [inVault, setInVault] = useState(Boolean(defaultInVault));
+  const [tabFilter, setTabFilter] = useState(defaultAudio ? 'audio' : 'all');
 
   useEffect(() => {
-    if (inspectData?.formats?.length) {
-      setSelectedFormat(inspectData.formats[0].format_id);
-      setIsAudio(inspectData.formats[0].resolution === 'Audio');
+    if (!isOpen || !inspectData?.formats?.length) return;
+    if (defaultAudio) {
+      const audioFmt = inspectData.formats.find((f) => f.resolution === 'Audio');
+      if (audioFmt) {
+        setSelectedFormat(audioFmt.format_id);
+        setIsAudio(true);
+        setTabFilter('audio');
+        return;
+      }
     }
-  }, [inspectData]);
+    setSelectedFormat(inspectData.formats[0].format_id);
+    setIsAudio(inspectData.formats[0].resolution === 'Audio');
+    setTabFilter('all');
+  }, [inspectData, isOpen, defaultAudio]);
 
   useEffect(() => {
     if (isOpen) {
       setInVault(Boolean(defaultInVault));
     }
   }, [isOpen, defaultInVault]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen || !inspectData) return null;
 
@@ -52,7 +72,10 @@ export function FormatPickerModal({
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md surface-card rounded-t-[32px] sm:rounded-[32px] p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto no-scrollbar"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="format-picker-title"
+        className="w-full max-w-md surface-card rounded-t-[28px] sm:rounded-[24px] p-6 flex flex-col gap-4 max-h-[90vh] overflow-y-auto no-scrollbar"
         onClick={(e) => e.stopPropagation()}
       >
         <div
@@ -61,19 +84,17 @@ export function FormatPickerModal({
         />
 
         {/* Header */}
-        <div className="flex items-center justify-between pb-2.5 border-b" style={{ borderColor: 'var(--border-color)' }}>
+        <div
+          className="flex items-center justify-between pb-2.5 border-b"
+          style={{ borderColor: 'var(--border-color)' }}
+        >
           <div className="min-w-0 pr-2">
-            <h3 className="font-display font-extrabold text-base flex items-center gap-2" style={{ color: 'var(--text-primary)' }}>
-              <span>Stream Options</span>
-              <span
-                className="text-[10px] font-mono px-2 py-0.5 rounded-full"
-                style={{
-                  backgroundColor: 'var(--accent-soft)',
-                  color: 'var(--accent-text)',
-                }}
-              >
-                HQ
-              </span>
+            <h3
+              id="format-picker-title"
+              className="font-display font-extrabold text-base"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              Choose Quality & Destination
             </h3>
             <p className="text-xs truncate pt-0.5" style={{ color: 'var(--text-muted)' }}>
               {inspectData.title}
@@ -82,7 +103,7 @@ export function FormatPickerModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-xl spring-press flex-shrink-0"
+            className="w-10 h-10 rounded-xl flex items-center justify-center spring-press flex-shrink-0"
             style={{ backgroundColor: 'var(--bg-surface-muted)', color: 'var(--text-secondary)' }}
             aria-label="Close quality picker"
           >
@@ -96,8 +117,8 @@ export function FormatPickerModal({
           style={{ borderRadius: 'var(--radius-button)' }}
         >
           {[
-            { id: 'all', label: 'All Streams' },
-            { id: 'video', label: 'Video HQ' },
+            { id: 'all', label: 'All' },
+            { id: 'video', label: 'Video MP4' },
             { id: 'audio', label: 'Audio MP3' },
           ].map((tab) => {
             const active = tabFilter === tab.id;
@@ -106,7 +127,7 @@ export function FormatPickerModal({
                 key={tab.id}
                 type="button"
                 onClick={() => setTabFilter(tab.id)}
-                className="py-1.5 rounded-xl text-xs font-bold transition-all spring-press"
+                className="py-2 rounded-xl text-xs font-bold transition-all spring-press"
                 style={
                   active
                     ? { backgroundColor: 'var(--accent)', color: 'var(--text-on-accent)' }
@@ -151,16 +172,16 @@ export function FormatPickerModal({
                   </div>
                   <div className="min-w-0">
                     <div className="flex items-center gap-2">
-                      <p className="font-bold text-sm font-mono">{fmt.resolution}</p>
+                      <p className="font-bold text-sm font-mono tabular-nums">{fmt.resolution}</p>
                       {fmt.filesize_approx ? (
                         <span
-                          className="text-[11px] font-mono px-2 py-0.5 rounded-md font-bold"
+                          className="text-[11px] font-mono tabular-nums px-2 py-0.5 rounded-md font-bold"
                           style={{
                             backgroundColor: 'var(--bg-surface)',
                             color: 'var(--accent-text)',
                           }}
                         >
-                          ~{(fmt.filesize_approx / (1024 * 1024)).toFixed(1)} MB
+                          ~{formatBytes(fmt.filesize_approx)}
                         </span>
                       ) : null}
                     </div>
@@ -182,10 +203,13 @@ export function FormatPickerModal({
           })}
         </div>
 
-        {/* Vault Destination Toggle */}
-        <div
+        {/* Vault Destination Toggle (accessible switch button) */}
+        <button
+          type="button"
+          role="switch"
+          aria-checked={inVault}
           onClick={() => setInVault(!inVault)}
-          className="flex items-center justify-between p-3.5 rounded-2xl cursor-pointer transition-all spring-press"
+          className="flex items-center justify-between p-3.5 rounded-2xl cursor-pointer transition-all spring-press text-left w-full"
           style={{
             backgroundColor: inVault ? 'var(--accent-vault-soft)' : 'var(--bg-surface-muted)',
             border: inVault ? '1.5px solid var(--accent-vault)' : '1px solid var(--border-color)',
@@ -203,10 +227,10 @@ export function FormatPickerModal({
             </div>
             <div>
               <p className="font-bold text-xs uppercase tracking-wider font-mono" style={{ color: 'var(--text-primary)' }}>
-                Store in Private Vault
+                Save in Private Vault
               </p>
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                PIN-protected storage & VLC export
+                PIN-locked storage, hidden from Library
               </p>
             </div>
           </div>
@@ -221,7 +245,7 @@ export function FormatPickerModal({
               }`}
             />
           </div>
-        </div>
+        </button>
 
         {/* Download action button */}
         <button
@@ -237,12 +261,12 @@ export function FormatPickerModal({
           {inVault ? (
             <>
               <Lock size={15} strokeWidth={2.6} />
-              <span>Save to Private Vault</span>
+              <span>Queue to Private Vault</span>
             </>
           ) : (
             <>
               <Download size={15} strokeWidth={2.6} />
-              <span>Start Download</span>
+              <span>Add to Queue</span>
             </>
           )}
         </button>

@@ -458,6 +458,85 @@ async def test_inspect_endpoint_drm_stays_403():
             assert "DRM-protected" in res.json()["detail"]
 
 
+async def test_batch_download_and_clear_history_endpoints():
+    from app.db import save_task
+    from app.models import DownloadTask
+
+    device_id = "dev-batch-1"
+    with patch("app.main.start_download", side_effect=["t-1", "t-2"]) as mock_start:
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+            res = await ac.post(
+                "/api/downloads/batch",
+                json={
+                    "urls": [
+                        "https://playvids.com/v/1",
+                        "https://fpoxxx.com/v/2",
+                        "https://playvids.com/v/1",
+                        "not-a-url",
+                    ],
+                    "format_id": "best",
+                    "is_audio": True,
+                    "in_vault": True,
+                },
+                headers={"X-Device-Id": device_id},
+            )
+            assert res.status_code == 200
+            data = res.json()
+            assert data["count"] == 2
+            assert data["task_ids"] == ["t-1", "t-2"]
+            assert mock_start.call_count == 2
+
+    save_task(DownloadTask(task_id="done-1", url="https://example.com/1", title="Done", status="finished", device_id=device_id))
+    save_task(DownloadTask(task_id="active-1", url="https://example.com/2", title="Running", status="downloading", device_id=device_id))
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        res_clear = await ac.delete("/api/downloads", headers={"X-Device-Id": device_id})
+        assert res_clear.status_code == 200
+        assert res_clear.json()["deleted"] == 1
+
+        res_list = await ac.get("/api/downloads", headers={"X-Device-Id": device_id})
+        assert res_list.status_code == 200
+        ids = [t["task_id"] for t in res_list.json()]
+        assert "done-1" not in ids
+        assert "active-1" in ids
+
+
+async def test_download_files_zip_endpoint(tmp_path):
+    import io
+    import zipfile
+
+    f1 = tmp_path / "clip1.mp4"
+    f2 = tmp_path / "clip2.mp4"
+    f1.write_bytes(b"video-one")
+    f2.write_bytes(b"video-two")
+
+    save_media_file(MediaFile(file_id="z1", title="Clip 1", filename="clip1.mp4", filepath=str(f1), category="video", filesize=9, duration=5, in_vault=False))
+    save_media_file(MediaFile(file_id="z2", title="Clip 2", filename="clip2.mp4", filepath=str(f2), category="video", filesize=9, duration=5, in_vault=False))
+
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+        res = await ac.post("/api/files/download-zip", json={"file_ids": ["z1", "z2"]})
+        assert res.status_code == 200
+        assert res.headers["content-type"] == "application/zip"
+        with zipfile.ZipFile(io.BytesIO(res.content), "r") as zf:
+            names = sorted(zf.namelist())
+            assert names == ["clip1.mp4", "clip2.mp4"]
+            assert zf.read("clip1.mp4") == b"video-one"
+
+
+def test_prioritize_streams_deprioritizes_previews():
+    from app.services.patches import _prioritize_streams
+
+    streams = [
+        "https://cdn.example.com/thumbs/12345_preview.mp4",
+        "https://cdn.example.com/videos/12345/master.m3u8",
+        "https://cdn.example.com/videos/12345/main.mp4",
+    ]
+    ordered = _prioritize_streams(streams)
+    assert ordered[0] == "https://cdn.example.com/videos/12345/master.m3u8"
+    assert ordered[-1] == "https://cdn.example.com/thumbs/12345_preview.mp4"
+
+
+
 
 
 

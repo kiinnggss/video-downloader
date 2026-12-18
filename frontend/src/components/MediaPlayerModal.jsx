@@ -17,6 +17,15 @@ export function MediaPlayerModal({ media, isOpen, onClose }) {
     }
   }, [playbackRate, isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') onClose?.();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen || !media) return null;
 
   const streamSrc = media.stream_url || `/api/files/${media.file_id}/stream`;

@@ -84,6 +84,65 @@ export const apiClient = {
     return res.json();
   },
 
+  async startBatchDownloads({ urls, format_id = 'best', is_audio = false, in_vault = false }) {
+    const deviceId = getDeviceId();
+    const res = await fetch('/api/downloads/batch', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Device-Id': deviceId,
+      },
+      body: JSON.stringify({ urls, format_id, is_audio, in_vault, device_id: deviceId }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Batch download failed to start');
+    }
+    return res.json();
+  },
+
+  async clearDownloadsHistory() {
+    const res = await fetch('/api/downloads', {
+      method: 'DELETE',
+      headers: {
+        'X-Device-Id': getDeviceId(),
+      },
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to clear transfer history');
+    }
+    return res.json();
+  },
+
+  async downloadFilesZip(fileIds, token = null) {
+    const headers = {
+      'Content-Type': 'application/json',
+      'X-Device-Id': getDeviceId(),
+    };
+    if (token) {
+      headers['Authorization'] = `Bearer ${token}`;
+    }
+    const res = await fetch('/api/files/download-zip', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ file_ids: fileIds }),
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.detail || 'Failed to create ZIP archive');
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'crystal-downloads.zip';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  },
+
   async pauseDownload(taskId) {
     const res = await fetch(`/api/downloads/${taskId}/pause`, {
       method: 'POST',

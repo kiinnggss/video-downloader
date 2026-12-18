@@ -237,26 +237,50 @@ def apply_extractor_patches():
     _PATCHES_APPLIED = True
 
 
+PREVIEW_URL_TOKENS = (
+    "/preview",
+    "preview.",
+    "_preview",
+    "-preview",
+    "/thumbs/",
+    "/thumb/",
+    "thumbnail",
+    "trailer",
+    "teaser",
+    "_t.mp4",
+    "hover.mp4",
+    "sprite",
+)
+
+
+def _is_likely_preview_stream(url: str) -> bool:
+    lower = (url or "").lower().split("?")[0]
+    return any(tok in lower for tok in PREVIEW_URL_TOKENS)
+
+
 def _prioritize_streams(streams: List[str]) -> List[str]:
-    """Deduplicates and orders candidate streams: adaptive manifests (.m3u8, .mpd) first, then direct video files."""
+    """Deduplicates and orders candidate streams: main manifests (.m3u8, .mpd) first, then direct videos, deprioritizing preview/thumb clips."""
     seen: Set[str] = set()
     manifests: List[str] = []
     directs: List[str] = []
     others: List[str] = []
+    previews: List[str] = []
 
     for s in streams:
         if not s or s in seen:
             continue
         seen.add(s)
         lower = s.lower()
-        if ".m3u8" in lower or ".mpd" in lower:
+        if _is_likely_preview_stream(lower):
+            previews.append(s)
+        elif ".m3u8" in lower or ".mpd" in lower:
             manifests.append(s)
         elif re.search(r"\.(?:mp4|webm|mov|m4v)(?:[?#]|$)", lower):
             directs.append(s)
         else:
             others.append(s)
 
-    return manifests + directs + others
+    return manifests + directs + others + previews
 
 
 def discover_media_from_page(
@@ -285,19 +309,42 @@ def discover_media_from_page(
     if custom_headers:
         headers.update(custom_headers)
 
+    html = None
+    final_url = page_url
+    proxy = get_ytdlp_proxy()
+
+    # Prefer curl_cffi Chrome TLS impersonation so Cloudflare-fronted tube sites do not 403
     try:
-        client_kwargs = {"timeout": 6.0, "follow_redirects": True, "headers": headers}
-        proxy = get_ytdlp_proxy()
+        from curl_cffi import requests as cffi_requests
+
+        cffi_kwargs: Dict[str, Any] = {
+            "impersonate": "chrome",
+            "headers": headers,
+            "timeout": 8.0,
+            "allow_redirects": True,
+        }
         if proxy:
-            client_kwargs["proxy"] = proxy
-        with httpx.Client(**client_kwargs) as client:
-            resp = client.get(page_url)
-            if resp.status_code != 200:
-                return None
-            html = resp.text
-            final_url = str(resp.url)
+            cffi_kwargs["proxies"] = {"http": proxy, "https": proxy}
+        cffi_resp = cffi_requests.get(page_url, **cffi_kwargs)
+        if cffi_resp.status_code == 200 and cffi_resp.text:
+            html = cffi_resp.text
+            final_url = str(cffi_resp.url)
     except Exception:
-        return None
+        html = None
+
+    if html is None:
+        try:
+            client_kwargs = {"timeout": 6.0, "follow_redirects": True, "headers": headers}
+            if proxy:
+                client_kwargs["proxy"] = proxy
+            with httpx.Client(**client_kwargs) as client:
+                resp = client.get(page_url)
+                if resp.status_code != 200:
+                    return None
+                html = resp.text
+                final_url = str(resp.url)
+        except Exception:
+            return None
 
     # Title extraction (order-independent meta + <title>)
     title = None
