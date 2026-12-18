@@ -79,6 +79,9 @@ def format_extraction_error(err: Union[Exception, str]) -> str:
     ):
         return "Video is unavailable or has been removed from the source site."
 
+    if "extracted extension" in low and "unusual" in low:
+        return "Could not find a playable video stream on this page. Copy the direct video page link and try again."
+
     if not cleaned:
         return "Unknown extraction error"
 

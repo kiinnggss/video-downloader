@@ -536,6 +536,16 @@ def test_prioritize_streams_deprioritizes_previews():
     assert ordered[-1] == "https://cdn.example.com/thumbs/12345_preview.mp4"
 
 
+def test_format_extraction_error_handles_unusual_php_extension():
+    from app.services.errors import format_extraction_error
+
+    msg = format_extraction_error(
+        "ERROR: The extracted extension ('php') is unusual and will be skipped for safety reasons."
+    )
+    assert "github.com/yt-dlp" not in msg
+    assert "playable video stream" in msg
+
+
 
 
 

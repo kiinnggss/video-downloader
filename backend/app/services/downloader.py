@@ -130,6 +130,55 @@ def _build_video_format_selector(format_id: str) -> str:
     return "bestvideo+bestaudio/best"
 
 
+def _download_direct_media_if_valid(
+    stream_url: str,
+    target_path: str,
+    headers: Optional[Dict[str, str]] = None,
+    proxy: Optional[str] = None,
+) -> Optional[str]:
+    """Downloads a direct video/audio stream when yt-dlp rejects a .php or extensionless URL."""
+    import httpx
+
+    req_headers = dict(headers or {})
+    req_headers.setdefault(
+        "User-Agent",
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
+    )
+    client_kwargs: Dict[str, Any] = {
+        "headers": req_headers,
+        "follow_redirects": True,
+        "timeout": 60.0,
+    }
+    if proxy:
+        client_kwargs["proxy"] = proxy
+
+    try:
+        with httpx.Client(**client_kwargs) as client:
+            with client.stream("GET", stream_url) as resp:
+                if resp.status_code not in (200, 206):
+                    return None
+                ctype = (resp.headers.get("content-type") or "").lower()
+                if not (
+                    ctype.startswith("video/")
+                    or ctype.startswith("audio/")
+                    or "octet-stream" in ctype
+                ):
+                    return None
+                with open(target_path, "wb") as f:
+                    for chunk in resp.iter_bytes(chunk_size=131072):
+                        if chunk:
+                            f.write(chunk)
+        if os.path.exists(target_path) and os.path.getsize(target_path) > 0:
+            return target_path
+    except Exception:
+        try:
+            if os.path.exists(target_path):
+                os.remove(target_path)
+        except OSError:
+            pass
+    return None
+
+
 def _resolve_downloaded_filepath(ydl, info: Dict[str, Any], is_audio: bool) -> str:
     """Resolve the final merged or converted file path produced by yt-dlp and ffmpeg."""
     filename = ydl.prepare_filename(info)
@@ -337,12 +386,50 @@ def run_download_thread(task_id: str, req: DownloadRequest, db_path: str = None)
                             last_sub_err = None
                             break
                     except Exception as sub_err:
+                        if "extracted extension" in str(sub_err).lower():
+                            ext = "mp3" if req.is_audio else "mp4"
+                            direct_target = str(target_dir / f"video-{task_id[:8]}.{ext}")
+                            saved_direct = _download_direct_media_if_valid(
+                                stream_url,
+                                direct_target,
+                                headers=ydl_opts.get("http_headers"),
+                                proxy=proxy,
+                            )
+                            if saved_direct:
+                                info = {
+                                    "title": discovered.get("title") or "Downloaded Video",
+                                    "thumbnail": discovered.get("thumbnail"),
+                                    "duration": discovered.get("duration") or 0,
+                                    "filesize": os.path.getsize(saved_direct),
+                                }
+                                filename = saved_direct
+                                last_sub_err = None
+                                break
                         last_sub_err = sub_err
                         continue
                 if last_sub_err is not None:
                     raise last_sub_err
             else:
-                raise dl_err
+                if "extracted extension" in str(dl_err).lower():
+                    ext = "mp3" if req.is_audio else "mp4"
+                    direct_target = str(target_dir / f"video-{task_id[:8]}.{ext}")
+                    saved_direct = _download_direct_media_if_valid(
+                        req.url,
+                        direct_target,
+                        headers=ydl_opts.get("http_headers"),
+                        proxy=proxy,
+                    )
+                    if saved_direct:
+                        info = {
+                            "title": "Downloaded Video",
+                            "duration": 0,
+                            "filesize": os.path.getsize(saved_direct),
+                        }
+                        filename = saved_direct
+                    else:
+                        raise dl_err
+                else:
+                    raise dl_err
 
         filepath_str = str(filename)
         filesize = int(info.get("filesize") or 0)
