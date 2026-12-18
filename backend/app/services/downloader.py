@@ -135,6 +135,8 @@ def _download_direct_media_if_valid(
     target_path: str,
     headers: Optional[Dict[str, str]] = None,
     proxy: Optional[str] = None,
+    progress_hook=None,
+    title: str = "Downloaded Video",
 ) -> Optional[str]:
     """Downloads a direct video/audio stream when yt-dlp rejects a .php or extensionless URL."""
     import httpx
@@ -147,7 +149,7 @@ def _download_direct_media_if_valid(
     client_kwargs: Dict[str, Any] = {
         "headers": req_headers,
         "follow_redirects": True,
-        "timeout": 60.0,
+        "timeout": 120.0,
     }
     if proxy:
         client_kwargs["proxy"] = proxy
@@ -164,12 +166,40 @@ def _download_direct_media_if_valid(
                     or "octet-stream" in ctype
                 ):
                     return None
+                cl = resp.headers.get("content-length")
+                total_bytes = int(cl) if cl and cl.isdigit() else 0
+                downloaded = 0
+                start_t = time.time()
+                last_emit = 0.0
                 with open(target_path, "wb") as f:
                     for chunk in resp.iter_bytes(chunk_size=131072):
                         if chunk:
                             f.write(chunk)
+                            downloaded += len(chunk)
+                            if progress_hook is not None:
+                                now = time.time()
+                                if now - last_emit >= 0.35:
+                                    elapsed = max(0.05, now - start_t)
+                                    speed = downloaded / elapsed
+                                    eta = int((total_bytes - downloaded) / speed) if (total_bytes > downloaded and speed > 0) else None
+                                    progress_hook({
+                                        "status": "downloading",
+                                        "downloaded_bytes": downloaded,
+                                        "total_bytes": total_bytes,
+                                        "speed": speed,
+                                        "eta": eta,
+                                        "info_dict": {"title": title},
+                                    })
+                                    last_emit = now
         if os.path.exists(target_path) and os.path.getsize(target_path) > 0:
             return target_path
+    except DownloadCancelledException:
+        try:
+            if os.path.exists(target_path):
+                os.remove(target_path)
+        except OSError:
+            pass
+        raise
     except Exception:
         try:
             if os.path.exists(target_path):
@@ -177,6 +207,31 @@ def _download_direct_media_if_valid(
         except OSError:
             pass
     return None
+
+
+def _pick_direct_format_from_info(info: Dict[str, Any], format_id: str, is_audio: bool) -> Optional[Dict[str, Any]]:
+    """Selects the best direct HTTP format entry from an extracted yt-dlp info dict."""
+    formats = info.get("formats") or []
+    if not formats:
+        if info.get("url"):
+            return {"url": info["url"], "http_headers": info.get("http_headers")}
+        return None
+
+    if format_id and format_id != "best":
+        for f in formats:
+            if str(f.get("format_id")) == str(format_id) and f.get("url"):
+                return f
+
+    if is_audio:
+        audio_fmts = [f for f in formats if f.get("vcodec") == "none" and f.get("url")]
+        if audio_fmts:
+            return audio_fmts[-1]
+
+    http_fmts = [f for f in formats if f.get("url") and str(f.get("url")).startswith(("http://", "https://"))]
+    if not http_fmts:
+        return None
+    http_fmts.sort(key=lambda f: (int(f.get("height") or 0), int(f.get("filesize") or 0)), reverse=True)
+    return http_fmts[0]
 
 
 def _resolve_downloaded_filepath(ydl, info: Dict[str, Any], is_audio: bool) -> str:
@@ -369,65 +424,96 @@ def run_download_thread(task_id: str, req: DownloadRequest, db_path: str = None)
                 info = ydl.extract_info(req.url, download=True) or {}
                 filename = _resolve_downloaded_filepath(ydl, info, req.is_audio)
         except Exception as dl_err:
-            discovered = discover_media_from_page(req.url)
-            if discovered and discovered.get("stream_url"):
-                candidates = discovered.get("candidate_streams") or [discovered["stream_url"]]
-                ydl_opts["http_headers"] = discovered.get("headers", ydl_opts.get("http_headers", {}))
-                last_sub_err = dl_err
-                for stream_url in candidates:
-                    try:
-                        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-                            info = ydl.extract_info(stream_url, download=True) or {}
-                            if not info.get("title") or info.get("title") in ("master", "index", "playlist"):
-                                info["title"] = discovered.get("title") or "Downloaded Video"
-                            if not info.get("thumbnail"):
-                                info["thumbnail"] = discovered.get("thumbnail")
-                            filename = _resolve_downloaded_filepath(ydl, info, req.is_audio)
-                            last_sub_err = None
-                            break
-                    except Exception as sub_err:
-                        if "extracted extension" in str(sub_err).lower():
-                            ext = "mp3" if req.is_audio else "mp4"
-                            direct_target = str(target_dir / f"video-{task_id[:8]}.{ext}")
-                            saved_direct = _download_direct_media_if_valid(
-                                stream_url,
-                                direct_target,
-                                headers=ydl_opts.get("http_headers"),
-                                proxy=proxy,
-                            )
-                            if saved_direct:
-                                info = {
-                                    "title": discovered.get("title") or "Downloaded Video",
-                                    "thumbnail": discovered.get("thumbnail"),
-                                    "duration": discovered.get("duration") or 0,
-                                    "filesize": os.path.getsize(saved_direct),
-                                }
-                                filename = saved_direct
+            # If yt-dlp rejected a .php redirected stream (e.g. KVS remote_control.php), grab the signed format URL and stream it directly
+            if "extracted extension" in str(dl_err).lower():
+                try:
+                    meta_opts = dict(ydl_opts)
+                    meta_opts["skip_download"] = True
+                    meta_opts.pop("progress_hooks", None)
+                    with yt_dlp.YoutubeDL(meta_opts) as ydl_meta:
+                        meta_info = ydl_meta.extract_info(req.url, download=False) or {}
+                    picked = _pick_direct_format_from_info(meta_info, req.format_id, req.is_audio)
+                    if picked and picked.get("url"):
+                        ext = "mp3" if req.is_audio else "mp4"
+                        clean_title = "".join(
+                            c for c in (meta_info.get("title") or "Downloaded Video")
+                            if c.isalnum() or c in (" ", "-", "_")
+                        ).strip()[:80] or "Downloaded Video"
+                        direct_target = str(target_dir / f"{clean_title}-{task_id[:8]}.{ext}")
+                        direct_headers = dict(ydl_opts.get("http_headers") or {})
+                        if isinstance(picked.get("http_headers"), dict):
+                            direct_headers.update(picked["http_headers"])
+                        direct_headers.setdefault("Referer", req.url)
+                        saved_direct = _download_direct_media_if_valid(
+                            picked["url"],
+                            direct_target,
+                            headers=direct_headers,
+                            proxy=proxy,
+                            progress_hook=progress_hook,
+                            title=meta_info.get("title") or "Downloaded Video",
+                        )
+                        if saved_direct:
+                            info = {
+                                "title": meta_info.get("title") or "Downloaded Video",
+                                "thumbnail": meta_info.get("thumbnail"),
+                                "duration": int(meta_info.get("duration") or 0),
+                                "filesize": os.path.getsize(saved_direct),
+                            }
+                            filename = saved_direct
+                except DownloadCancelledException:
+                    raise
+                except Exception:
+                    pass
+
+            if info is None:
+                discovered = discover_media_from_page(req.url)
+                if discovered and discovered.get("stream_url"):
+                    candidates = discovered.get("candidate_streams") or [discovered["stream_url"]]
+                    ydl_opts["http_headers"] = discovered.get("headers", ydl_opts.get("http_headers", {}))
+                    last_sub_err = dl_err
+                    for stream_url in candidates:
+                        try:
+                            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                                info = ydl.extract_info(stream_url, download=True) or {}
+                                if not info.get("title") or info.get("title") in ("master", "index", "playlist"):
+                                    info["title"] = discovered.get("title") or "Downloaded Video"
+                                if not info.get("thumbnail"):
+                                    info["thumbnail"] = discovered.get("thumbnail")
+                                filename = _resolve_downloaded_filepath(ydl, info, req.is_audio)
                                 last_sub_err = None
                                 break
-                        last_sub_err = sub_err
-                        continue
-                if last_sub_err is not None:
-                    raise last_sub_err
-            else:
-                if "extracted extension" in str(dl_err).lower():
-                    ext = "mp3" if req.is_audio else "mp4"
-                    direct_target = str(target_dir / f"video-{task_id[:8]}.{ext}")
-                    saved_direct = _download_direct_media_if_valid(
-                        req.url,
-                        direct_target,
-                        headers=ydl_opts.get("http_headers"),
-                        proxy=proxy,
-                    )
-                    if saved_direct:
-                        info = {
-                            "title": "Downloaded Video",
-                            "duration": 0,
-                            "filesize": os.path.getsize(saved_direct),
-                        }
-                        filename = saved_direct
-                    else:
-                        raise dl_err
+                        except DownloadCancelledException:
+                            raise
+                        except Exception as sub_err:
+                            if "extracted extension" in str(sub_err).lower():
+                                ext = "mp3" if req.is_audio else "mp4"
+                                clean_title = "".join(
+                                    c for c in (discovered.get("title") or "Downloaded Video")
+                                    if c.isalnum() or c in (" ", "-", "_")
+                                ).strip()[:80] or "Downloaded Video"
+                                direct_target = str(target_dir / f"{clean_title}-{task_id[:8]}.{ext}")
+                                saved_direct = _download_direct_media_if_valid(
+                                    stream_url,
+                                    direct_target,
+                                    headers=ydl_opts.get("http_headers"),
+                                    proxy=proxy,
+                                    progress_hook=progress_hook,
+                                    title=discovered.get("title") or "Downloaded Video",
+                                )
+                                if saved_direct:
+                                    info = {
+                                        "title": discovered.get("title") or "Downloaded Video",
+                                        "thumbnail": discovered.get("thumbnail"),
+                                        "duration": discovered.get("duration") or 0,
+                                        "filesize": os.path.getsize(saved_direct),
+                                    }
+                                    filename = saved_direct
+                                    last_sub_err = None
+                                    break
+                            last_sub_err = sub_err
+                            continue
+                    if last_sub_err is not None:
+                        raise last_sub_err
                 else:
                     raise dl_err
 

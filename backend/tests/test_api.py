@@ -528,12 +528,15 @@ def test_prioritize_streams_deprioritizes_previews():
 
     streams = [
         "https://cdn.example.com/thumbs/12345_preview.mp4",
-        "https://cdn.example.com/videos/12345/master.m3u8",
+        "https://cdn.example.com/videos_screenshots/12345/preview.mp4",
         "https://cdn.example.com/videos/12345/main.mp4",
+        "https://cdn.example.com/videos/12345/main_720p.mp4/?v-acctoken=abc",
+        "https://cdn.example.com/videos/12345/master.m3u8",
     ]
     ordered = _prioritize_streams(streams)
     assert ordered[0] == "https://cdn.example.com/videos/12345/master.m3u8"
-    assert ordered[-1] == "https://cdn.example.com/thumbs/12345_preview.mp4"
+    assert ordered[1] == "https://cdn.example.com/videos/12345/main_720p.mp4/?v-acctoken=abc"
+    assert all("preview" not in u for u in ordered)
 
 
 def test_format_extraction_error_handles_unusual_php_extension():

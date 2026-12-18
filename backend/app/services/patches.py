@@ -48,7 +48,7 @@ NON_VIDEO_EXTS = {
     ".ico", ".css", ".js", ".woff", ".woff2", ".ttf", ".otf", ".json", ".xml"
 }
 
-STREAM_EXT_REGEX = r"\.(?:m3u8|mpd|mp4|webm|mov|m4v)(?:[?#][^\s\"\'<>\\]*)?$"
+STREAM_EXT_REGEX = r"\.(?:m3u8|mpd|mp4|webm|mov|m4v)(?:/?[?#][^\s\"\'<>\\]*)?$"
 
 _PATCHES_APPLIED = False
 
@@ -242,6 +242,7 @@ PREVIEW_URL_TOKENS = (
     "preview.",
     "_preview",
     "-preview",
+    "/videos_screenshots/",
     "/thumbs/",
     "/thumb/",
     "thumbnail",
@@ -259,7 +260,7 @@ def _is_likely_preview_stream(url: str) -> bool:
 
 
 def _prioritize_streams(streams: List[str]) -> List[str]:
-    """Deduplicates and orders candidate streams: main manifests (.m3u8, .mpd) first, then direct videos, deprioritizing preview/thumb clips."""
+    """Deduplicates and orders candidate streams: main manifests (.m3u8, .mpd) first, then HQ direct videos, excluding preview clips when real streams exist."""
     seen: Set[str] = set()
     manifests: List[str] = []
     directs: List[str] = []
@@ -275,12 +276,27 @@ def _prioritize_streams(streams: List[str]) -> List[str]:
             previews.append(s)
         elif ".m3u8" in lower or ".mpd" in lower:
             manifests.append(s)
-        elif re.search(r"\.(?:mp4|webm|mov|m4v)(?:[?#]|$)", lower):
+        elif re.search(r"\.(?:mp4|webm|mov|m4v)(?:/?[?#]|$)", lower):
             directs.append(s)
         else:
             others.append(s)
 
-    return manifests + directs + others + previews
+    # Prefer higher resolution direct MP4s (e.g., _1080p, _720p) before lower/unmarked ones
+    def _direct_rank(u: str) -> int:
+        lu = u.lower()
+        if "2160p" in lu or "4k" in lu:
+            return 0
+        if "1080p" in lu:
+            return 1
+        if "720p" in lu or "_hq" in lu:
+            return 2
+        if "480p" in lu:
+            return 3
+        return 4
+
+    directs.sort(key=_direct_rank)
+    real_streams = manifests + directs + others
+    return real_streams if real_streams else previews
 
 
 def discover_media_from_page(
@@ -464,9 +480,9 @@ def discover_media_from_page(
     # 5. Unescaped JavaScript/JSON scan for .m3u8, .mpd, .mp4, .webm, .mov, .m4v
     unescaped_html = unescape_text_blobs(html)
 
-    # Full URLs in scripts/JSON
+    # Full URLs in scripts/JSON (supports trailing slash before query string like .mp4/?v-acctoken=...)
     for raw in re.findall(
-        r'https?://[^\s\"\'<>\\]+\.(?:m3u8|mpd|mp4|webm|mov|m4v)(?:\?[^\s\"\'<>\\]*)?',
+        r'https?://[^\s\"\'<>\\]+\.(?:m3u8|mpd|mp4|webm|mov|m4v)(?:/?\?[^\s\"\'<>\\]*)?',
         unescaped_html,
         re.IGNORECASE,
     ):
@@ -476,7 +492,7 @@ def discover_media_from_page(
 
     # Protocol-relative or root-relative stream paths in player configs (e.g. file: "/hls/master.m3u8")
     for raw in re.findall(
-        r'[\"\']((?://|/)[^\s\"\'<>\\]+\.(?:m3u8|mpd|mp4|webm|mov|m4v)(?:\?[^\s\"\'<>\\]*)?)[\"\']',
+        r'[\"\']((?://|/)[^\s\"\'<>\\]+\.(?:m3u8|mpd|mp4|webm|mov|m4v)(?:/?\?[^\s\"\'<>\\]*)?)[\"\']',
         unescaped_html,
         re.IGNORECASE,
     ):
