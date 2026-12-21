@@ -537,6 +537,7 @@ def test_prioritize_streams_deprioritizes_previews():
     assert ordered[0] == "https://cdn.example.com/videos/12345/master.m3u8"
     assert ordered[1] == "https://cdn.example.com/videos/12345/main_720p.mp4/?v-acctoken=abc"
     assert all("preview" not in u for u in ordered)
+    assert _prioritize_streams(["https://cdn.example.com/get_file/11/968767_preview.mp4"]) == []
 
 
 def test_format_extraction_error_handles_unusual_php_extension():

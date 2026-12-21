@@ -295,8 +295,7 @@ def _prioritize_streams(streams: List[str]) -> List[str]:
         return 4
 
     directs.sort(key=_direct_rank)
-    real_streams = manifests + directs + others
-    return real_streams if real_streams else previews
+    return manifests + directs + others
 
 
 def discover_media_from_page(
@@ -361,6 +360,18 @@ def discover_media_from_page(
                 final_url = str(resp.url)
         except Exception:
             return None
+
+    # Detect private / members-only video pages before scraping sidebar previews
+    low_html = html.lower()
+    if any(
+        phrase in low_html
+        for phrase in (
+            "this video is a private video",
+            "only active members can watch private videos",
+            "you must be logged in to watch this private video",
+        )
+    ):
+        raise PermissionError("This video is private and requires a logged-in account on the source site.")
 
     # Title extraction (order-independent meta + <title>)
     title = None
